@@ -4,6 +4,8 @@ certbot
 dovecot-core
 dovecot-imapd
 dovecot-lmtpd
+dovecot-sieve
+dovecot-managesieved
 fail2ban
 gunicorn
 nftables
@@ -20,6 +22,7 @@ postfix
 python3-flask
 python3-systemd
 roundcube-core
+roundcube-plugins
 roundcube-sqlite3
 dbconfig-sqlite3
 spamassassin

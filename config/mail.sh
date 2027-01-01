@@ -74,7 +74,7 @@ dovecot_config_version = 2.4.0
 dovecot_storage_version = 2.4.0
 
 hostname = $host
-protocols = imap lmtp
+protocols = imap lmtp sieve
 ssl = required
 ssl_min_protocol = TLSv1.2
 ssl_server_cert_file = $tls/fullchain.pem
@@ -124,6 +124,16 @@ service imap-login {
   inet_listener imaps {
     port = 993
     ssl = yes
+  }
+}
+service managesieve-login {
+  inet_listener sieve {
+    port = 4190
+  }
+}
+protocol lmtp {
+  mail_plugins {
+    sieve = yes
   }
 }
 service auth {
@@ -178,7 +188,8 @@ postconf -e \
   'milter_default_action = tempfail'
 
 postconf -M 'smtp/inet=smtp inet n - y - - smtpd' \
-  'submission/inet=submission inet n - y - - smtpd'
+  'submission/inet=submission inet n - y - - smtpd' \
+  'smtps/inet=smtps inet n - y - - smtpd'
 postconf -P \
   'submission/inet/syslog_name=postfix/submission' \
   'submission/inet/smtpd_tls_security_level=encrypt' \
@@ -187,4 +198,13 @@ postconf -P \
   'submission/inet/smtpd_sender_restrictions=reject_non_fqdn_sender,reject_sender_login_mismatch' \
   'submission/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject' \
   'submission/inet/smtpd_recipient_restrictions=permit_sasl_authenticated,reject' \
-  'submission/inet/smtpd_milters=unix:opendkim/opendkim.sock'
+  'submission/inet/smtpd_milters=unix:opendkim/opendkim.sock' \
+  'smtps/inet/syslog_name=postfix/smtps' \
+  'smtps/inet/smtpd_tls_wrappermode=yes' \
+  'smtps/inet/smtpd_tls_security_level=encrypt' \
+  'smtps/inet/smtpd_sasl_auth_enable=yes' \
+  'smtps/inet/smtpd_sender_login_maps=hash:/etc/postfix/maildesk-mailboxes' \
+  'smtps/inet/smtpd_sender_restrictions=reject_non_fqdn_sender,reject_sender_login_mismatch' \
+  'smtps/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject' \
+  'smtps/inet/smtpd_recipient_restrictions=permit_sasl_authenticated,reject' \
+  'smtps/inet/smtpd_milters=unix:opendkim/opendkim.sock'

@@ -75,6 +75,46 @@ def smtp_tls(server, port, context):
     print(f"PASS  SMTP {port} STARTTLS and AUTH policy")
 
 
+def smtp_implicit_tls(server):
+    require(server.ehlo()[0] == 250, "EHLO failed on 465")
+    require(
+        "PLAIN" in server.esmtp_features.get("auth", "").upper().split(),
+        "Missing AUTH PLAIN on implicit-TLS port 465",
+    )
+    print("PASS  SMTP 465 implicit TLS and AUTH policy")
+
+
+def sieve_response(reader):
+    lines = []
+    while True:
+        line = reader.readline(4096)
+        require(line, "ManageSieve closed the connection unexpectedly")
+        lines.append(line)
+        if line.upper().startswith(b"OK"):
+            return lines
+
+
+def managesieve_tls(host, context):
+    with socket.create_connection((host, 4190), timeout=15) as conn:
+        reader = conn.makefile("rb")
+        sieve_response(reader)
+        conn.sendall(b"CAPABILITY\r\n")
+        capabilities = sieve_response(reader)
+        require(
+            any(b'"STARTTLS"' in line.upper() for line in capabilities),
+            "ManageSieve does not advertise STARTTLS",
+        )
+        conn.sendall(b"STARTTLS\r\n")
+        require(
+            sieve_response(reader)[-1].upper().startswith(b"OK"),
+            "ManageSieve STARTTLS command was rejected",
+        )
+        reader.close()
+        with context.wrap_socket(conn, server_hostname=host):
+            pass
+    print("PASS  ManageSieve 4190 STARTTLS")
+
+
 def authenticate(server, inbox, address, password):
     # AUTH PLAIN over the verified TLS sockets supports UTF-8 passwords.
     auth = f"\0{address}\0{password}".encode()
@@ -191,6 +231,9 @@ def main():
                     require(password, "Password missing")
                     authenticate(server, inbox, args.mailbox.lower(), password)
                     deliver(server, inbox, args.mailbox.lower())
+            with smtplib.SMTP_SSL(host, 465, context=context, timeout=20) as server:
+                smtp_implicit_tls(server)
+            managesieve_tls(host, context)
             if args.check_spam:
                 with smtplib.SMTP(host, 25, timeout=90) as inbound:
                     smtp_tls(inbound, 25, context)

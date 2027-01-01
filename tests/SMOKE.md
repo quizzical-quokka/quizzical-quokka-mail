@@ -6,7 +6,7 @@ Run from the project directory using Python 3. The basic check sends no mail and
 python3 tests/smoke.py mail.example.org
 ```
 
-The check looks for the two HTTPS sign-in forms, negotiates STARTTLS on ports 25 and 587, checks that only encrypted submission offers AUTH, and opens IMAPS on 993. It verifies the certificate chain and hostname on every connection. Run this from a network that allows outbound port 25.
+The check looks for the two HTTPS sign-in forms, negotiates STARTTLS on ports 25 and 587, checks authenticated SMTP over implicit TLS on port 465, verifies ManageSieve STARTTLS on 4190, and opens IMAPS on 993. It verifies the certificate chain and hostname on every connection. Run this from a network that allows outbound port 25.
 
 For a delivery test, create a local mailbox with no forwarding rules. Run the following on the mail server, substituting the actual server name and mailbox address.
 

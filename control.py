@@ -378,7 +378,7 @@ def render(state, kind, live=True):
             f"bantime = {guard['ban']}m\n"
         )
         jails = {
-            "postfix-sasl": "587",
+            "postfix-sasl": "465,587",
             "dovecot": "993",
             "maildesk-roundcube": "443",
             "maildesk-admin": "443",
