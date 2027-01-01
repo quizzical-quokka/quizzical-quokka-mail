@@ -101,7 +101,7 @@ This checks the login pages, TLS, authentication policy, authenticated delivery 
 
 **Mail policy.** Postfix restricts relaying and enforces envelope sender ownership on authenticated submission. OpenDKIM selects the signing domain from the authenticated account. The free-form display name and message From header are not restricted to the login address. Use trusted mailbox holders. There are no per-user quotas or outbound rate limits. Postfix accepts up to 25 MiB per encoded message. SpamAssassin tags incoming mail, with a default threshold of 5.0, and skips messages over 1,024,000 bytes. Tagged messages still reach the inbox. The two web jails protect the same HTTPS port. Debian's separate SSH jail and other host settings are outside the panel's controls.
 
-**Access and recovery.** Use a separate browser profile for privileged administration. Keep the applications and Debian security patches current. To reset the administrator password and invalidate sessions, use the server console.
+**Access and recovery.** Keep the applications and Debian security patches current. To reset the administrator password and invalidate sessions, use the server console.
 
 ```sh
 sudo /usr/local/sbin/maildesk-password
@@ -119,19 +119,3 @@ sudo certbot renew --dry-run
 ```
 
 The web service may be idle until its first request. To remove an accidental admin ban from the console, use `sudo fail2ban-client set maildesk-admin unbanip YOUR_IP`. The other managed jails are `maildesk-roundcube`, `dovecot` and `postfix-sasl`.
-
-## Storage, backups and implementation
-
-The web app runs as an unprivileged user with a 30-minute idle session timeout, CSRF protection and secure cookies. Apache talks to Gunicorn over a Unix socket. A separate systemd socket accepts validated operations from the panel account. The helper serializes edits, regenerates service configuration and attempts to restore the previous settings if applying a change fails. Keep that account and root-owned application files protected. Mailbox and administrator passwords use Argon2id.
-
-Keep encrypted, off-host backups. Take a consistent filesystem snapshot or stop writes before copying mail, configurations and the Roundcube database. Include the following locations.
-
-- `/var/vmail` for per-user Maildir contents
-- `/var/lib/maildesk` for authoritative domain, mailbox, alias and policy state including password hashes
-- `/etc/maildesk`, `/etc/opendkim`, `/etc/letsencrypt` and `/etc/roundcube` for credentials, signing keys, certificates and application settings
-- `/var/lib/roundcube` and `/var/lib/dbconfig-common` for Roundcube data. Check `/etc/roundcube/debian-db.php` for the actual SQLite location.
-- `/etc`, `/opt/maildesk` and `/usr/local/sbin/maildesk-password` for service configuration, systemd units and application files
-
-Test restoration on a separate host, preserving ownership and permissions. Avoid manual edits to generated `maildesk-*` lookup tables. To rebuild those files from restored state, stop admin writes, run `sudo /usr/bin/python3 -I /opt/maildesk/control.py --render`, validate with `postfix check`, `doveconf -n`, `spamassassin --lint` and `fail2ban-client -t` as root, then restart the affected services. Monitor disk usage, the queue and certificate expiry independently.
-
-For source tests on Debian 13, install `python3-flask python3-argon2 python3-dnspython python3-spf` and run `python3 -m unittest discover -s tests -v`. The bundled Inter font is covered by [the SIL Open Font License](panel/static/Inter-LICENSE.txt).
