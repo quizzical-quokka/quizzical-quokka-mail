@@ -105,6 +105,12 @@ class Backend(unittest.TestCase):
         self.edit("spam", score="6.5")
         self.assertEqual(self.state["spam"], {"score": 6.5, "tag": False})
 
+    def test_submission_jail_covers_starttls_and_implicit_tls(self):
+        with patch("control.atomic") as atomic:
+            control.render(self.state, "guard", live=False)
+        jail_config = atomic.call_args.args[1]
+        self.assertIn("[postfix-sasl]\nport = 465,587\n", jail_config)
+
     def test_dns_record_must_be_unique_and_match(self):
         name = "mdtest._domainkey.example.org."
         key = self.state["domains"]["example.org"]["active"]

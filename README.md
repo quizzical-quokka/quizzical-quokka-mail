@@ -4,17 +4,25 @@ Quizzical Quokka Mail provisions a small, self-hosted mail system for one admini
 
 **Use a fresh Debian 13 server with systemd for a new installation.** The installer configures the host directly. It takes over mail and web service configuration, provisions local users, enables Fail2Ban jails, and requests a public Let's Encrypt certificate. It refuses existing installations of the main services, including Exim. Use a separate machine for a migration.
 
-### Upgrade an existing installation
+### Update an existing installation
 
-If you installed the previous release, take a backup and use the upgrade command below. It preserves the original `maildesk` service names and internal paths, including mailbox data, password hashes, certificates and signing keys. The administrator will need to sign in again. No DNS records are changed.
+If you installed a previous release, take a full backup and run the update command below from any directory on the mail server. It downloads the current `main` branch over HTTPS, preserves mailbox data, password hashes, certificates and signing keys, and backs up the files it replaces to `/var/backups/quokka-mail.*`. No DNS records are changed. Keep the backup until you have verified the updated services.
 
 ```sh
-tar -xzf quizzical-quokka-mail-debian13.tar.gz
-cd quizzical-quokka-mail
-sudo ./upgrade.sh
+sudo python3 -c '
+import subprocess, urllib.request
+subprocess.run(
+    ["bash"],
+    input=urllib.request.urlopen(
+        "https://raw.githubusercontent.com/quizzical-quokka/quizzical-quokka-mail/main/update.sh",
+        timeout=60,
+    ).read(),
+    check=True,
+)
+'
 ```
 
-The upgrade adds the Debian DNS dependencies, updates the panel, installs the Roundcube branding, reloads Apache and PHP-FPM, and checks HTTPS and the mail listeners. It saves the old application and web configuration under `/var/backups/quokka-mail.*`. This is separate from the full mail backup described below.
+The update installs the Sieve packages, updates the application and managed mail configuration, enables Roundcube's Filters plugin, restarts services and checks HTTPS and the mail listeners. It does not update Debian itself. Custom edits to managed application, Dovecot or Postfix configuration are replaced; the backup contains the pre-update versions. This is separate from the full mail backup described below.
 
 ## Before installation
 
@@ -28,7 +36,9 @@ The upgrade adds the Debian DNS dependencies, updates the panel, installs the Ro
 | 80 | Let's Encrypt HTTP-01 validation and redirects to HTTPS |
 | 443 | Administration and Roundcube |
 | 587 | SMTP submission with mandatory STARTTLS and authentication |
+| 465 | SMTP submission with implicit TLS and authentication |
 | 993 | IMAP with implicit TLS |
+| 4190 | ManageSieve with STARTTLS |
 
 Allow outbound DNS, SMTP, package updates, time synchronization, certificate requests and spam rule downloads. Make sure public DNS has propagated and port 80 reaches the machine directly. Avoid putting a proxy in front of Apache. Fail2Ban uses the direct client IP. The panel and Roundcube share an origin, so keep Roundcube patched and consider restricting `/admin/` to a VPN or trusted management network using Apache access rules.
 
@@ -54,7 +64,7 @@ If installation stops partway through, resolve the reported failure and rerun th
 2. In **Mailboxes**, create a mailbox with a strong password. Add `postmaster` and `abuse` aliases for each domain pointing to a monitored mailbox. Login names are full email addresses. Aliases only deliver to existing local mailboxes.
 3. Select a domain in **Domains** for the exact DNS names and values. Publish the records at your DNS provider. Enter names relative to the zone if your provider appends the domain automatically. For an existing domain, prepare users, lower the old MX TTL in advance, and switch MX only when ready.
 4. Open **DNS Health**, confirm the server IPs and choose **Recheck DNS** next to the domain. Allow for DNS caching. Check authentication results on messages received at another provider before enforcing a strict DMARC policy.
-5. Open **https://mail.example.org/webmail** and log in with the full mailbox address and mailbox password. Other clients use `mail.example.org` for IMAPS on 993 and SMTP with STARTTLS on 587, with authentication on both. Use the same hostname for secondary domains.
+5. Open **https://mail.example.org/webmail** and log in with the full mailbox address and mailbox password. Roundcube's **Settings → Filters** manages server-side Sieve rules. Other clients use `mail.example.org` for IMAPS on 993, ManageSieve on 4190 with STARTTLS, and authenticated SMTP submission on either port 587 with STARTTLS or port 465 with implicit TLS. Use the same hostname for secondary domains.
 
 For a domain sending only through this server, these are typical DNS records. The panel supplies the real selector and public key.
 
