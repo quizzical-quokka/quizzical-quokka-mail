@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 from datetime import UTC, datetime
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 
 import argon2
@@ -22,6 +22,8 @@ import dns.resolver
 ROOT = Path("/var/lib/maildesk/private")
 STATE = ROOT / "state.json"
 KEYS = Path("/etc/opendkim/keys")
+ADMIN_IP_RESTRICTION = Path("/etc/apache2/maildesk-admin-ip-restriction.conf")
+WEBMAIL_IP_RESTRICTION = Path("/etc/apache2/maildesk-webmail-ip-restriction.conf")
 SERVICES = {
     "postfix": "Postfix",
     "dovecot": "Dovecot",
@@ -197,6 +199,24 @@ def number(fields, key, minimum, maximum):
     return int(val)
 
 
+def ip_networks(value):
+    require(len(value) <= 4096, "Enter up to 32 IP addresses or ranges.")
+    entries = value.splitlines()
+    require(len(entries) <= 32, "Enter up to 32 IP addresses or ranges.")
+    require(
+        all("%" not in entry for entry in entries),
+        "Enter IPv6 addresses without interface scope identifiers.",
+    )
+    try:
+        networks = {
+            str(ip_network(entry.strip(), strict=False)) for entry in entries if entry.strip()
+        }
+    except ValueError as exc:
+        raise Invalid("Enter IP addresses or CIDR ranges, one per line.") from exc
+    require(len(networks) <= 32, "Enter up to 32 IP addresses or ranges.")
+    return sorted(networks)
+
+
 def change(state, fields):
     """Validate against current authoritative state, then update a private copy."""
     action = fields.get("action")
@@ -304,6 +324,12 @@ def change(state, fields):
             "ban": number(fields, "ban", 1, 10080),
         }
         return "guard", "Updated Fail2Ban settings"
+    if action in ("admin_ip_restriction", "webmail_ip_restriction"):
+        state[action] = ip_networks(fields.get("networks", ""))
+        app = "administration panel" if action == "admin_ip_restriction" else "webmail"
+        if state[action]:
+            return action, f"Updated the {app} IP restriction"
+        return action, f"Removed the {app} IP restriction"
     if action == "renew":
         require(
             time.time() - state.get("renewed", 0) >= 3600,
@@ -338,6 +364,38 @@ def mail_files(state):
 
 
 def render(state, kind, live=True):
+    if kind in ("all", "admin_ip_restriction", "webmail_ip_restriction"):
+        restrictions = (
+            (
+                "admin_ip_restriction",
+                ADMIN_IP_RESTRICTION,
+                r"^/admin(?:/|$)",
+            ),
+            (
+                "webmail_ip_restriction",
+                WEBMAIL_IP_RESTRICTION,
+                r"^/webmail(?:/|$)",
+            ),
+        )
+        for key, path, location in restrictions:
+            if kind not in ("all", key):
+                continue
+            networks = state.get(key, [])
+            content = ""
+            if networks:
+                requirements = "\n".join(f"        Require ip {network}" for network in networks)
+                content = (
+                    f'<LocationMatch "{location}">\n'
+                    "    AuthMerging And\n"
+                    "    <RequireAny>\n"
+                    f"{requirements}\n"
+                    "    </RequireAny>\n"
+                    "</LocationMatch>\n"
+                )
+            atomic(path, content, 0o644)
+        if live and kind != "all":
+            run("apache2ctl", "configtest")
+            run("systemctl", "reload", "apache2")
     if kind in ("all", "keys"):
         keys, signing = {}, {}
         for domain, pair in state["domains"].items():
@@ -420,7 +478,12 @@ def certificate(host):
 
 
 def public(state):
-    data = {k: state[k] for k in ("domains", "aliases", "host", "spam", "guard", "events")}
+    data = {
+        k: state[k]
+        for k in ("domains", "aliases", "host", "spam", "guard", "events")
+    }
+    data["admin_ip_restriction"] = state.get("admin_ip_restriction", [])
+    data["webmail_ip_restriction"] = state.get("webmail_ip_restriction", [])
     data["mailboxes"] = {addr: box["enabled"] for addr, box in state["mailboxes"].items()}
     return data
 

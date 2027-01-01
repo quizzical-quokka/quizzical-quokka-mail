@@ -33,6 +33,8 @@ NAV = {
     "dkim": ("DKIM keys", "key"),
     "spam": ("SpamAssassin", "filter"),
     "guard": ("Fail2Ban", "shield"),
+    "admin-ip-restriction": ("Admin IP restriction", "lock"),
+    "webmail-ip-restriction": ("Webmail IP restriction", "lock"),
 }
 TARGETS = {
     "dns_check": "dns",
@@ -51,6 +53,8 @@ TARGETS = {
     "renew": "certificate",
     "spam": "spam",
     "guard": "guard",
+    "admin_ip_restriction": "admin-ip-restriction",
+    "webmail_ip_restriction": "webmail-ip-restriction",
 }
 
 

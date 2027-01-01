@@ -20,7 +20,7 @@ Quizzical Quokka Mail provisions a small, self-hosted mail system for one admini
 | 993 | IMAP with implicit TLS |
 | 4190 | ManageSieve with STARTTLS |
 
-Allow outbound DNS, SMTP, package updates, time synchronization, certificate requests and spam rule downloads. Make sure public DNS has propagated and port 80 reaches the machine directly. Avoid putting a proxy in front of Apache. Fail2Ban uses the direct client IP. The panel and Roundcube share an origin, so keep Roundcube patched and consider restricting `/admin/` to a VPN or trusted management network using Apache access rules.
+Allow outbound DNS, SMTP, package updates, time synchronization, certificate requests and spam rule downloads. Make sure public DNS has propagated and port 80 reaches the machine directly. Avoid putting a proxy in front of Apache. Fail2Ban uses the direct client IP. The panel and Roundcube share an origin, so keep Roundcube patched. The administration panel and webmail can be restricted independently from their respective IP restriction pages in the admin panel.
 
 ## Install
 

@@ -34,6 +34,9 @@
     ProxyRequests Off
     ProxyPreserveHost On
     ProxyAddHeaders Off
+    # These separate files keep the two application policies independent.
+    IncludeOptional /etc/apache2/maildesk-admin-ip-restriction.conf
+    IncludeOptional /etc/apache2/maildesk-webmail-ip-restriction.conf
     <Location "/admin/">
         RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"
         RequestHeader set X-Forwarded-Proto "https"

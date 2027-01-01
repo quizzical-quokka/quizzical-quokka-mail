@@ -46,6 +46,7 @@ if [[ ${1:-} == --apply ]]; then
         etc/fail2ban/filter.d/maildesk-admin.conf \
         etc/fail2ban/filter.d/maildesk-roundcube.conf \
         etc/fail2ban/jail.d/maildesk.local \
+        etc/apache2/sites-available/maildesk-https.conf \
         usr/local/sbin/maildesk-password
     chmod 0600 "$backup/before-update.tar"
     on_error() {
@@ -71,6 +72,16 @@ if [[ ${1:-} == --apply ]]; then
         /etc/fail2ban/filter.d/maildesk-admin.conf
     install -m 0644 "$source_dir/config/roundcube-filter.conf" \
         /etc/fail2ban/filter.d/maildesk-roundcube.conf
+
+    site=/etc/apache2/sites-available/maildesk-https.conf
+    for application in admin webmail; do
+        include="    IncludeOptional /etc/apache2/maildesk-$application-ip-restriction.conf"
+        if ! grep -Fqx "$include" "$site"; then
+            sed -i "/^    ProxyRequests Off$/i\\$include" "$site"
+        fi
+        grep -Fqx "$include" "$site" ||
+            die "Could not add the $application IP restriction include to the Apache site."
+    done
 
     bash "$source_dir/config/mail.sh" "$host"
     install -g www-data -m 0640 "$source_dir/config/web-brand.php" \
