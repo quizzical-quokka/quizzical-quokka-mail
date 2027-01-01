@@ -139,5 +139,3 @@ source_dir=$(find "$work/source" -mindepth 1 -maxdepth 1 -type d -print -quit)
 [[ -n $source_dir && -f $source_dir/update.sh ]] ||
     die "The main-branch archive did not contain update.sh."
 bash "$source_dir/update.sh" --apply "$source_dir"
-
-die "Update did not complete."
