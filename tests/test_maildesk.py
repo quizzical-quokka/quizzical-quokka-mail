@@ -105,6 +105,42 @@ class Backend(unittest.TestCase):
         self.edit("spam", score="6.5")
         self.assertEqual(self.state["spam"], {"score": 6.5, "tag": False})
 
+    def test_ip_restrictions_are_validated_and_independent(self):
+        self.edit(
+            "admin_ip_restriction",
+            networks="203.0.113.7\n2001:db8::1\n10.0.0.9/24",
+        )
+        self.assertEqual(
+            self.state["admin_ip_restriction"],
+            ["10.0.0.0/24", "2001:db8::1/128", "203.0.113.7/32"],
+        )
+        self.edit("webmail_ip_restriction", networks="198.51.100.0/24")
+        self.assertEqual(self.state["webmail_ip_restriction"], ["198.51.100.0/24"])
+        self.edit("admin_ip_restriction", networks="")
+        self.assertEqual(self.state["admin_ip_restriction"], [])
+        self.assertEqual(self.state["webmail_ip_restriction"], ["198.51.100.0/24"])
+        for value in ["not-an-ip", "10.0.0.1/33", "fe80::1%eth0", "10.0.0.1\n" * 33]:
+            with self.subTest(value=value), self.assertRaises(control.Invalid):
+                control.change(self.state, {"action": "webmail_ip_restriction", "networks": value})
+
+    def test_ip_restriction_rendering_is_separate(self):
+        with patch("control.atomic") as atomic:
+            control.render(
+                {"admin_ip_restriction": ["203.0.113.7/32"]},
+                "admin_ip_restriction",
+                live=False,
+            )
+        atomic.assert_called_once_with(
+            control.ADMIN_IP_RESTRICTION,
+            '<LocationMatch "^/admin(?:/|$)">\n'
+            "    AuthMerging And\n"
+            "    <RequireAny>\n"
+            "        Require ip 203.0.113.7/32\n"
+            "    </RequireAny>\n"
+            "</LocationMatch>\n",
+            0o644,
+        )
+
     def test_submission_jail_covers_starttls_and_implicit_tls(self):
         with patch("control.atomic") as atomic:
             control.render(self.state, "guard", live=False)
@@ -217,3 +253,21 @@ class Panel(unittest.TestCase):
                     self.assertEqual(result.status_code, 200)
                     self.assertIn("no-store", result.headers["Cache-Control"])
                     self.assertIn(NAV[section][0], result.text)
+
+    def test_ip_restriction_pages_post_independent_actions(self):
+        self.login()
+        for section, action in (
+            ("admin-ip-restriction", "admin_ip_restriction"),
+            ("webmail-ip-restriction", "webmail_ip_restriction"),
+        ):
+            with self.subTest(section=section):
+                page = self.client.get("/admin/" + section)
+                self.assertEqual(page.status_code, 200)
+                self.assertIn('name="networks"', page.text)
+                token = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+                result = self.client.post(
+                    "/admin/apply",
+                    data={"csrf": token, "action": action, "networks": "203.0.113.8"},
+                )
+                self.assertEqual(result.status_code, 303)
+                self.assertEqual(self.calls[-1]["action"], action)

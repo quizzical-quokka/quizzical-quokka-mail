@@ -29,6 +29,7 @@ body {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
   color: inherit;
@@ -618,6 +619,7 @@ select {
   background: #fff;
 }
 input + small,
+textarea + small,
 label + small,
 .secret + small {
   margin-top: 6px;
