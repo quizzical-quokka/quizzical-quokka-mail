@@ -4,26 +4,6 @@ Quizzical Quokka Mail provisions a small, self-hosted mail system for one admini
 
 **Use a fresh Debian 13 server with systemd for a new installation.** The installer configures the host directly. It takes over mail and web service configuration, provisions local users, enables Fail2Ban jails, and requests a public Let's Encrypt certificate. It refuses existing installations of the main services, including Exim. Use a separate machine for a migration.
 
-### Update an existing installation
-
-If you installed a previous release, take a full backup and run the update command below from any directory on the mail server. It downloads the current `main` branch over HTTPS, preserves mailbox data, password hashes, certificates and signing keys, and backs up the files it replaces to `/var/backups/quokka-mail.*`. No DNS records are changed. Keep the backup until you have verified the updated services.
-
-```sh
-sudo python3 -c '
-import subprocess, urllib.request
-subprocess.run(
-    ["bash"],
-    input=urllib.request.urlopen(
-        "https://raw.githubusercontent.com/quizzical-quokka/quizzical-quokka-mail/main/update.sh",
-        timeout=60,
-    ).read(),
-    check=True,
-)
-'
-```
-
-The update installs the Sieve packages, updates the application and managed mail configuration, enables Roundcube's Filters plugin, restarts services and checks HTTPS and the mail listeners. It does not update Debian itself. Custom edits to managed application, Dovecot or Postfix configuration are replaced; the backup contains the pre-update versions. This is separate from the full mail backup described below.
-
 ## Before installation
 
 1. Choose a static public IP and a provider that allows inbound **and outbound TCP 25**, permits running a mail server, and lets you set reverse DNS. A practical starting point is 2 CPU cores and 4 GB RAM, with storage sized for the mailboxes and backups.
@@ -47,7 +27,7 @@ Allow outbound DNS, SMTP, package updates, time synchronization, certificate req
 Copy the release archive to the target machine. From an interactive shell, extract and run the installer as root.
 
 ```sh
-tar -xzf quizzical-quokka-mail-debian13.tar.gz
+git clone https://github.com/quizzical-quokka/quizzical-quokka-mail.git
 cd quizzical-quokka-mail
 sudo ./install.sh example.org contact@example.net
 ```
