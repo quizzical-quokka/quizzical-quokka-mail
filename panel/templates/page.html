@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import brand, token, icon, add, dialog, secret, badge, record with context %}
+{% block title %}{{ nav[section][0] }}{% endblock %}
+{% block body %}
+{% set boxes = data.mailboxes %}
+{% set cert = data.certificate %}
+{% set active = data.services.values()|select|list|length %}
+<header class="mobile">{{ brand() }}<button class="plain square" data-menu aria-label="Toggle navigation" aria-expanded="false">{{ icon('menu',24) }}</button></header>
+<aside>
+ <a href="/admin/" class="logo">{{ brand() }}</a>
+ <nav>
+  {% for slug,(name,symbol) in nav.items() %}
+   {% if slug in ['overview','dns'] %}<div class="caption">{{ 'Mail server' if slug == 'overview' else 'Security' }}</div>{% endif %}
+   <a href="{{ url_for('page',section=slug) }}" {% if section==slug %}aria-current="page"{% endif %}>{{ icon(symbol) }}{{ name }}</a>
+  {% endfor %}
+ </nav>
+ <a class="webmail" href="/webmail/" target="_blank" rel="noopener">{{ icon('mail') }}Open webmail {{ icon('external',16) }}</a>
+ <div class="user"><span>{{ icon('user') }}</span>Administrator<form method="post" action="/admin/logout">{{ token() }}<button class="plain square" title="Sign out" aria-label="Sign out">{{ icon('exit') }}</button></form></div>
+</aside>
+<main class="wrap">
+ <div class="heading">
+   <div><div class="host">{{ icon('server',15) }} {{ data.host }}</div><h1>{{ nav[section][0] }}</h1></div>
+   <div class="actions">
+   {% if section=='overview' %}
+   <a class="button square" title="Refresh status" aria-label="Refresh status" href="/admin/">{{ icon('refresh',18) }}</a>
+   {% endif %}
+   {% if section in ['overview','domains'] %}{{ add('domain','Add domain') }}
+   {% elif section == 'mailboxes' and data.domains %}{{ add('mailbox','Add mailbox') }}
+   {% elif section == 'aliases' and true in boxes.values() %}{{ add('alias','Add alias') }}
+   {% elif section == 'dns' %}<button class="button" data-open="server-ips">{{ icon('server',17) }}Server IPs</button>
+   {% endif %}
+   </div>
+ </div>
+ {% for category,message in get_flashed_messages(with_categories=true) %}
+ <div role="status" class="notice {{ category }}">{{ message }}<button class="plain square" data-dismiss aria-label="Dismiss">{{ icon('close',18) }}</button></div>
+ {% endfor %}
+ {% if section in ['overview','domains'] %}
+ {% include 'domains.html' %}
+ {% elif section in ['mailboxes','aliases'] %}
+ {% include 'addresses.html' %}
+ {% elif section == 'dns' %}
+ {% include 'dns.html' %}
+ {% else %}
+ {% include 'security.html' %}
+ {% endif %}
+</main>
+{% endblock %}

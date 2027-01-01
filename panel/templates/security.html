@@ -1,0 +1,73 @@
+{% macro key_action(domain,key,action,text,style='') %}
+<form action="/admin/apply" method="post">
+ {{ token(action) }}<input type="hidden" name="domain" value="{{ domain }}"><input type="hidden" name="selector" value="{{ key.selector }}">
+ <button class="button {{ style }}">{{ text }}</button>
+</form>
+{% endmacro %}
+<div class="stack settings">
+{% if section=='dkim' %}
+{% for domain,keys in data.domains|dictsort %}
+<section class="card" id="{{ domain }}">
+ <div class="cardhead"><h2>{{ domain }}</h2>{{ icon('key') }}</div>
+ {% for key in [keys.active, keys.pending] if key %}
+ <div class="body">
+  <div class="split"><h3>{{ 'Signing key' if loop.first else 'Replacement key' }}</h3>
+  {{ badge('DNS verified') if key.verified else badge('DNS mismatch' if key.checked else 'DNS unchecked','orange') }}</div>
+  {{ record('TXT',key.selector+'._domainkey.'+domain,'v=DKIM1; k=rsa; p='+key.public) }}
+  {% if key.checked %}<small>Last checked {{ key.checked }}</small>{% endif %}
+  {% if not loop.first %}<p>Publish the new TXT record and wait for DNS propagation. Keep the previous record for at least seven days after switching.</p>{% endif %}
+  {% if not keys.pending or not loop.first %}
+  <div class="buttons">
+    {% if loop.first %}{{ key_action(domain,key,'key_stage','Prepare rotation') }}{% endif %}
+    {{ key_action(domain,key,'key_verify','Check DNS','primary') }}
+    {% if not loop.first and key.verified %}{{ key_action(domain,key,'key_activate','Activate key','primary') }}{% endif %}
+  </div>
+  {% endif %}
+ </div>
+ {% endfor %}
+</section>
+{% else %}<a href="/admin/domains">Add a domain to generate its signing key</a>{% endfor %}
+{% elif section=='certificate' %}
+<section class="card">
+ <div class="cardhead"><h2>{{ data.host }}</h2>
+  {% if cert and cert.days >= 0 %}{{ badge('Valid') }}{% else %}{{ badge('Needs attention','orange') }}{% endif %}</div>
+ <div class="body">
+  {% if cert %}
+  <dl>
+   <dt>Issuer</dt><dd>{{ cert.issuer }}</dd>
+   <dt>Expires</dt><dd>{{ cert.expires }} ({{ cert.days }} days left)</dd>
+   <dt>Serial number</dt><dd><code>{{ cert.serial }}</code></dd>
+   <dt>Automatic renewal</dt><dd>{{ 'Scheduled' if data.services['Certificate timer'] else 'Timer inactive' }}</dd>
+   <dt>Used by</dt><dd>Apache, Postfix and Dovecot</dd>
+  </dl>
+  {% else %}<p>Certificate unavailable.</p>{% endif %}
+  <p>Certbot renews the shared certificate when due. Keep port 80 open and the server hostname pointed to this host.</p>
+  <form action="/admin/apply" method="post" class="buttons">
+   {{ token('renew') }}<button class="button primary">{{ icon('refresh',16) }}Check renewal now</button>
+  </form>
+ </div>
+</section>
+{% else %}
+{% set spam = section=='spam' %}
+<section class="card">
+ <div class="cardhead"><h2>{{ 'Incoming mail' if spam else 'Login protection' }}</h2>{{ icon('filter' if spam else 'shield') }}</div>
+ <form class="body" action="/admin/apply" method="post">
+  {{ token(section) }}
+  {% if spam %}
+  <p>Flag suspicious messages on all hosted domains. Flagged mail is still delivered.</p>
+  <label>Spam score threshold<input type="number" name="score" min="1" max="20" step="0.1" required value="{{ data.spam.score }}"></label>
+  <small>A lower score catches more messages. The default is 5.0.</small>
+  <label class="check"><input type="checkbox" name="tag" {% if data.spam.tag %}checked{% endif %}>Prefix flagged subjects with [SPAM]</label>
+  <p>Messages over 1,024,000 bytes skip scanning.</p>
+  {% else %}
+  <p>Temporarily block an IP address after repeated failed sign-ins. Each service counts attempts separately.</p>
+  {% for key,label,minimum,maximum in [('attempts','Failed attempts',2,20),('window','Time window in minutes',1,1440),('ban','Ban duration in minutes',1,10080)] %}
+  <label>{{ label }}<input type="number" name="{{ key }}" min="{{ minimum }}" max="{{ maximum }}" required value="{{ data.guard[key] }}"></label>
+  {% endfor %}
+  <p>Applies to mail submission, IMAPS, Roundcube and Quizzical Quokka Mail. A web ban covers both web apps on port 443.</p>
+  {% endif %}
+  <div class="buttons"><button class="button primary">Save changes</button></div>
+ </form>
+</section>
+{% endif %}
+</div>

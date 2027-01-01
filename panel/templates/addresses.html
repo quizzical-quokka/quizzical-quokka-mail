@@ -1,0 +1,49 @@
+{% set mail = section=='mailboxes' %}
+{% set entries = boxes if mail else data.aliases %}
+<div class="card">
+<div class="cardhead"><h2>{{ 'Mailboxes' if mail else 'Aliases' }} <span class="count">{{ entries|length }}</span></h2></div>
+{% for addr, value in entries|dictsort %}
+<div class="item">
+ <div class="identity"><span class="tile {{ 'blue' if mail else 'violet' }}">{{ icon('inbox' if mail else 'forward') }}</span>
+ <div>{{ addr }}{% if not mail %}<small>Delivers to {{ value }}</small>{% endif %}</div></div>
+ {% if mail %}
+ <div class="actions">{{ badge('Active') if value else badge('Disabled','grey') }}
+ <button class="button compact" data-open="reset" data-address="{{ addr }}">Reset password</button>
+ <button class="button compact" data-open="toggle-{{ loop.index }}">{{ 'Disable' if value else 'Enable' }}</button></div>
+ {% call dialog('toggle-' ~ loop.index, 'Disable mailbox' if value else 'Enable mailbox','disable' if value else 'enable','Disable' if value else 'Enable', value) %}
+ <input type="hidden" name="address" value="{{ addr }}">
+ <p>{{ 'Block sign-in and new deliveries to' if value else 'Restore sign-in and delivery for' }} <strong>{{ addr }}</strong>? Existing mail is retained.</p>
+ {% endcall %}
+ {% else %}
+ <button class="button compact" data-open="remove-{{ loop.index }}">{{ icon('trash',15) }}Remove</button>
+ {% call dialog('remove-' ~ loop.index,'Remove alias','alias_remove','Remove alias',true) %}
+ <input type="hidden" name="address" value="{{ addr }}"><p>Stop delivering mail for {{ addr }} to {{ value }}?</p>
+ {% endcall %}
+ {% endif %}
+</div>
+{% else %}
+<div class="empty">
+ {% if not data.domains %}<a href="/admin/domains">Add a domain first</a>
+ {% elif mail %}Create the first mailbox to sign in to webmail.
+ {% elif true not in boxes.values() %}<a href="/admin/mailboxes">Create or enable a mailbox first</a>
+ {% else %}Add an alias to deliver messages to an existing mailbox.{% endif %}
+</div>
+{% endfor %}
+</div>
+{% if mail %}
+<p class="help">Sign in with the full email address. Use {{ data.host }} on port 993 for IMAPS and port 587 for SMTP with STARTTLS.</p>
+{% if entries %}
+{% call dialog('reset','Reset mailbox password','password','Change password') %}
+<label>Email address<input readonly name="address"></label>
+<label>New mailbox password<input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="128" required></label><small>Use at least 14 characters.</small>
+{% endcall %}
+{% endif %}
+{% endif %}
+{% set kind = 'mailbox' if mail else 'alias' %}
+{% call dialog(kind,'Add ' + kind,kind + '_add','Add ' + kind) %}
+<label>Email address<input type="email" name="address" placeholder="name@{{ data.domains|first }}" required maxlength="254" autocomplete="off"></label>
+<small>Hosted domains include {{ (data.domains|list)[:3]|join(', ') }}.</small>
+{% if mail %}{{ secret(true) }}
+{% else %}<label>Deliver to<select name="target" required>{% for addr,enabled in boxes|dictsort if enabled %}<option>{{ addr }}</option>{% endfor %}</select></label>
+{% endif %}
+{% endcall %}

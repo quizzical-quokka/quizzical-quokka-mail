@@ -1,0 +1,23 @@
+[Unit]
+Description=Quizzical Quokka Mail administration panel
+Requires=maildesk.socket maildesk-control.socket
+After=maildesk.socket maildesk-control.socket
+
+[Service]
+WorkingDirectory=/opt/maildesk
+ExecStart=/usr/bin/gunicorn --workers 3 --timeout 170 panel:create_app()
+User=maildesk
+SyslogIdentifier=maildesk
+Group=maildesk
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

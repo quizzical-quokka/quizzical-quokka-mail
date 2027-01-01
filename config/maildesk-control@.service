@@ -1,0 +1,15 @@
+[Unit]
+Description=Quizzical Quokka Mail configuration request
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/maildesk/control.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+RuntimeMaxSec=155
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

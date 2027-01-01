@@ -1,0 +1,62 @@
+<VirtualHost *:443>
+    ServerName @HOST@
+    UseCanonicalName On
+    DocumentRoot /var/lib/maildesk/acme
+    SSLEngine On
+    SSLProtocol -all +TLSv1.2 +TLSv1.3
+    SSLCertificateFile /etc/letsencrypt/live/@HOST@/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/@HOST@/privkey.pem
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Robots-Tag "noindex, nofollow"
+
+    RewriteEngine On
+    RewriteCond %{HTTP_HOST} !^@HOST_PATTERN@(:443)?$ [NC]
+    RewriteRule ^ - [F]
+    RewriteRule ^/?favicon[.]ico$ /webmail/brand/favicon.png [R=302,END]
+    RewriteRule ^/?$ /webmail/ [R=302,END]
+    RewriteRule ^/?(admin|webmail)$ /$1/ [R=308,END]
+    RewriteRule !^/?(admin|webmail)/ - [R=404,END]
+
+    # Only the direct client address is trusted. Roundcube also logs X-Real-IP
+    # and X-Forwarded-For when supplied, so discard them for both applications.
+    RequestHeader unset Forwarded
+    RequestHeader unset X-Real-IP
+    RequestHeader unset X-Forwarded-For
+    RequestHeader unset X-Forwarded-Proto
+    RequestHeader unset X-Forwarded-Protocol
+    RequestHeader unset X-Forwarded-Ssl
+    RequestHeader unset X-Forwarded-Host
+    RequestHeader unset X-Forwarded-Port
+    RequestHeader unset X-Forwarded-Prefix
+    RequestHeader unset SCRIPT_NAME
+    RequestHeader unset PATH_INFO
+    ProxyRequests Off
+    ProxyPreserveHost On
+    ProxyAddHeaders Off
+    <Location "/admin/">
+        RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"
+        RequestHeader set X-Forwarded-Proto "https"
+    </Location>
+    ProxyPass /admin/ unix:/run/maildesk/panel.sock|http://localhost/admin/ timeout=180
+    ProxyPassReverse /admin/ http://localhost/admin/
+
+    # Expose only the package's public entry point and browser assets. Never
+    # serve PHP source or configuration files from plugin directories.
+    Alias /webmail/ /var/lib/roundcube/public_html/
+    <Directory "/var/lib/roundcube/public_html">
+        Options FollowSymLinks
+        AllowOverride None
+        AcceptPathInfo Off
+        DirectoryIndex index.php
+        Require expr "%{REQUEST_URI} == '/webmail/'"
+        <FilesMatch "(?i)\.(css|js|woff2?|ttf|eot|gif|ico|jpe?g|png|svg|webp|tiff|pdf|html)$">
+            Require all granted
+        </FilesMatch>
+        <Files "index.php">
+            Require expr "%{REQUEST_URI} == '/webmail/index.php'"
+            SetEnv RCUBE_CONFIG_PATH "/var/lib/roundcube/config:/etc/roundcube/maildesk"
+            SetHandler "proxy:unix:/run/php/php8.4-fpm.sock|fcgi://localhost"
+        </Files>
+    </Directory>
+</VirtualHost>

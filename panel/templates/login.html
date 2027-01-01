@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import brand, secret, token, icon with context %}
+{% block body %}
+<main class="login">
+ <div class="loginbox">
+  {{ brand() }}
+  {% if unavailable %}
+  <h1>Service unavailable</h1><p>{{ unavailable }}</p><a href="/admin/">Try again</a>
+  {% else %}
+  <h1>Administrator sign in</h1>
+  <p>Manage your mail server and security settings.</p>
+  <form method="post" action="/admin/login">
+    {{ token() }}{{ secret() }}
+    {% if failed %}<p role="alert">Incorrect administrator password.</p>{% endif %}
+    <button class="button primary">Sign in {{ icon('arrow',18) }}</button>
+  </form>
+  <a href="/webmail/">{{ icon('mail',17) }} Open webmail {{ icon('external',15) }}</a>
+  {% endif %}
+ </div>
+</main>
+{% endblock %}

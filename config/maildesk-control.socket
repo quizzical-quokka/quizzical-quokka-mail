@@ -1,0 +1,13 @@
+[Unit]
+Description=Quizzical Quokka Mail privileged operations socket
+
+[Socket]
+ListenStream=/run/maildesk-control.sock
+SocketMode=0600
+SocketUser=maildesk
+Accept=yes
+MaxConnections=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

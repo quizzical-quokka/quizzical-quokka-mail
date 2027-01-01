@@ -1,0 +1,147 @@
+# Quizzical Quokka Mail for Debian 13
+
+Quizzical Quokka Mail provisions a small, self-hosted mail system for one administrator and multiple mail domains. Apache serves a private administration panel at `https://mail.example.org/admin` and Roundcube at `https://mail.example.org/webmail`. Substitute your domain for `example.org` throughout.
+
+**Use a fresh Debian 13 server with systemd for a new installation.** The installer configures the host directly. It takes over mail and web service configuration, provisions local users, enables Fail2Ban jails, and requests a public Let's Encrypt certificate. It refuses existing installations of the main services, including Exim. Use a separate machine for a migration.
+
+### Upgrade an existing installation
+
+If you installed the previous release, take a backup and use the upgrade command below. It preserves the original `maildesk` service names and internal paths, including mailbox data, password hashes, certificates and signing keys. The administrator will need to sign in again. No DNS records are changed.
+
+```sh
+tar -xzf quizzical-quokka-mail-debian13.tar.gz
+cd quizzical-quokka-mail
+sudo ./upgrade.sh
+```
+
+The upgrade adds the Debian DNS dependencies, updates the panel, installs the Roundcube branding, reloads Apache and PHP-FPM, and checks HTTPS and the mail listeners. It saves the old application and web configuration under `/var/backups/quokka-mail.*`. This is separate from the full mail backup described below.
+
+## Before installation
+
+1. Choose a static public IP and a provider that allows inbound **and outbound TCP 25**, permits running a mail server, and lets you set reverse DNS. A practical starting point is 2 CPU cores and 4 GB RAM, with storage sized for the mailboxes and backups.
+2. Create an **A** record for `mail.example.org` pointing to that IP. Use DNS-only mode. Set the IP's **PTR** at the hosting provider to `mail.example.org`. Add an **AAAA** record only with working IPv6, matching reverse DNS and the same firewall rules. If the machine has outbound IPv6, configure reverse DNS there as well or disable outbound SMTP over IPv6.
+3. Keep SSH access, including a recovery console. Allow the following inbound TCP ports in both the provider and host firewalls. The installer does not change the base firewall policy.
+
+| Port | Use |
+| --- | --- |
+| 25 | Mail delivery between servers, opportunistic STARTTLS |
+| 80 | Let's Encrypt HTTP-01 validation and redirects to HTTPS |
+| 443 | Administration and Roundcube |
+| 587 | SMTP submission with mandatory STARTTLS and authentication |
+| 993 | IMAP with implicit TLS |
+
+Allow outbound DNS, SMTP, package updates, time synchronization, certificate requests and spam rule downloads. Make sure public DNS has propagated and port 80 reaches the machine directly. Avoid putting a proxy in front of Apache. Fail2Ban uses the direct client IP. The panel and Roundcube share an origin, so keep Roundcube patched and consider restricting `/admin/` to a VPN or trusted management network using Apache access rules.
+
+## Install
+
+Copy the release archive to the target machine. From an interactive shell, extract and run the installer as root.
+
+```sh
+tar -xzf quizzical-quokka-mail-debian13.tar.gz
+cd quizzical-quokka-mail
+sudo ./install.sh example.org contact@example.net
+```
+
+Pass the bare primary domain in lowercase, without `mail.`. The second argument is a working external address for Let's Encrypt. Running the installer accepts the [Let's Encrypt subscriber agreement](https://letsencrypt.org/repository/). Choose a long unique administrator password at the prompt. There is one administrator and no default password. A root shell can run the commands without `sudo`.
+
+The installer uses Debian packages. It configures Apache, PHP 8.4 FPM, Roundcube with SQLite, Postfix, Dovecot 2.4, OpenDKIM, SpamAssassin, Fail2Ban and Certbot. It then checks both HTTPS login pages and the mail listeners over loopback, verifying the certificate. The portal redirects both public paths to their trailing-slash forms.
+
+If installation stops partway through, resolve the reported failure and rerun the same command. The installer recognizes its own incomplete setup and preserves credentials, mail state and signing keys. Do not rerun it as an upgrade. If ACME fails, check public A/AAAA records, firewall rules, port forwarding, CAA restrictions and Certbot logs before trying again. Repeated failed requests can hit rate limits.
+
+## Start receiving mail
+
+1. Visit **https://mail.example.org/admin** and use the administrator password. The primary domain is already present. Add secondary domains under **Domains**. Every domain uses the same mail host and certificate.
+2. In **Mailboxes**, create a mailbox with a strong password. Add `postmaster` and `abuse` aliases for each domain pointing to a monitored mailbox. Login names are full email addresses. Aliases only deliver to existing local mailboxes.
+3. Select a domain in **Domains** for the exact DNS names and values. Publish the records at your DNS provider. Enter names relative to the zone if your provider appends the domain automatically. For an existing domain, prepare users, lower the old MX TTL in advance, and switch MX only when ready.
+4. Open **DNS Health**, confirm the server IPs and choose **Recheck DNS** next to the domain. Allow for DNS caching. Check authentication results on messages received at another provider before enforcing a strict DMARC policy.
+5. Open **https://mail.example.org/webmail** and log in with the full mailbox address and mailbox password. Other clients use `mail.example.org` for IMAPS on 993 and SMTP with STARTTLS on 587, with authentication on both. Use the same hostname for secondary domains.
+
+For a domain sending only through this server, these are typical DNS records. The panel supplies the real selector and public key.
+
+| Type | Owner | Value |
+| --- | --- | --- |
+| MX | `example.org` | `10 mail.example.org.` |
+| TXT | `example.org` | `v=spf1 mx -all` |
+| TXT | `<selector>._domainkey.example.org` | `v=DKIM1; k=rsa; p=<public key>` |
+| TXT | `_dmarc.example.org` | `v=DMARC1; p=reject; aspf=s; adkim=s` |
+
+Maintain one SPF policy per domain. Include all legitimate senders before using `-all`. DNS providers may split a long DKIM value into multiple quoted chunks of a **single** TXT record. Keep the private key on the server. Strict DMARC alignment requires an exact domain match with the visible From domain for at least one passing SPF or DKIM result. Validate all sending services before publishing rejection.
+
+## DNS Health
+
+Visit `https://mail.example.org/admin/dns`. Expand a domain to compare **Current value** and **Recommended value**. Use **Recheck DNS** on that domain for a fresh lookup. Each report retains its own time in UTC. Green means pass, yellow means review or incomplete verification, red means a confirmed problem, and grey means unchecked. Lookups use the server's recursive DNS resolver, so TTLs and local resolver policies apply. The panel never writes to your DNS provider.
+
+The panel detects public interface addresses independently of DNS. Use **Server IPs** for NAT, multiple interfaces, or a dedicated mail IP. Enter only the public IPv4 and IPv6 addresses used by this server. This setting is shared by all hosted domains. Saving it resets existing reports. Clear the field to return to automatic detection.
+
+| Check | How to interpret the result |
+| --- | --- |
+| MX | The shared mail hostname should have the lowest preference number. Priority 10 is recommended. A different preferred number or a tie shows yellow. |
+| SPF | The checker looks for one SPF policy, checks syntax, and evaluates `postmaster@domain` for every expected sender IP, including dependent DNS lookups. Merge any additional mail services into your existing SPF policy. |
+| DKIM | The TXT record must match the **active** selector and public key. Use **DKIM keys** to verify and activate a pending replacement. |
+| DMARC | At `_dmarc.<domain>`, publish one DMARC1 record. Only `p=reject`, `aspf=s` and `adkim=s` are scored. Tag order and unrelated options such as `rua`, `ruf`, `pct`, `fo` and `sp` do not affect the result. Suggested corrections preserve those options. |
+| A and AAAA | Each address family must match the expected IPs for the shared mail hostname. No AAAA is needed for IPv4-only servers. |
+| PTR | Each public IP should point back to that same hostname. The hosting provider usually controls these records. |
+
+## Verify
+
+Run the self-delivery test on the mail server from the extracted project. Use a real mailbox that you created. The script prompts for the mailbox password and leaves two test messages in its inbox.
+
+```sh
+python3 tests/smoke.py mail.example.org --connect-ip 127.0.0.1 \
+    --mailbox test@example.org --check-spam
+```
+
+This checks the login pages, TLS, authentication policy, authenticated delivery with a DKIM signature header, IMAP retrieval and SpamAssassin's GTUBE test message. From another machine run `python3 tests/smoke.py mail.example.org` to check public resolution and access. See [the smoke test guide](tests/SMOKE.md). Test inbound and outbound delivery with an independent provider and inspect its SPF, DKIM and DMARC results. A local test cannot establish public deliverability or IP reputation.
+
+## Manage the server
+
+| Panel page | What changes |
+| --- | --- |
+| Overview | Counts, service status, certificate lifetime and recent changes |
+| Domains | Add domains, display DNS records and remove empty domains |
+| Mailboxes | Create, reset passwords, disable or re-enable accounts |
+| Aliases | Add or remove a local forwarding address |
+| DNS Health | Compare DNS values, set expected addresses and recheck individual domains |
+| TLS certificate | Inspect the shared certificate and ask Certbot to renew if due. Its timer renews automatically and a hook reloads all three TLS services. |
+| DKIM keys | Inspect the active public key, check DNS, stage a new RSA-2048 selector and switch once its DNS matches |
+| SpamAssassin | Set the spam score threshold and toggle the subject prefix on incoming mail |
+| Fail2Ban | Set retry count, observation window and ban duration for IMAPS, submission, the panel and Roundcube |
+
+**Data retention.** Disabling a mailbox blocks new authentication and delivery. Existing mail remains on disk. Remove dependent aliases first. Quizzical Quokka Mail deliberately provides no mailbox purge button. Domains with mailboxes cannot be deleted. Retired DKIM files remain on disk for the administrator to archive securely. When rotating, keep the previous public TXT record for at least seven days after activation for delayed mail.
+
+**Mail policy.** Postfix restricts relaying and enforces envelope sender ownership on authenticated submission. OpenDKIM selects the signing domain from the authenticated account. The free-form display name and message From header are not restricted to the login address. Use trusted mailbox holders. There are no per-user quotas or outbound rate limits. Postfix accepts up to 25 MiB per encoded message. SpamAssassin tags incoming mail, with a default threshold of 5.0, and skips messages over 1,024,000 bytes. Tagged messages still reach the inbox. The two web jails protect the same HTTPS port. Debian's separate SSH jail and other host settings are outside the panel's controls.
+
+**Access and recovery.** Use a separate browser profile for privileged administration. Keep the applications and Debian security patches current. To reset the administrator password and invalidate sessions, use the server console.
+
+```sh
+sudo /usr/local/sbin/maildesk-password
+```
+
+For diagnostics and renewal testing, use the following commands.
+
+```sh
+sudo systemctl status apache2 php8.4-fpm postfix dovecot opendkim spamd spamass-milter fail2ban
+sudo systemctl status maildesk.socket maildesk-control.socket
+sudo journalctl -u maildesk.service -u 'maildesk-control@*.service' --since today
+sudo fail2ban-client status
+sudo postqueue -p
+sudo certbot renew --dry-run
+```
+
+The web service may be idle until its first request. To remove an accidental admin ban from the console, use `sudo fail2ban-client set maildesk-admin unbanip YOUR_IP`. The other managed jails are `maildesk-roundcube`, `dovecot` and `postfix-sasl`.
+
+## Storage, backups and implementation
+
+The web app runs as an unprivileged user with a 30-minute idle session timeout, CSRF protection and secure cookies. Apache talks to Gunicorn over a Unix socket. A separate systemd socket accepts validated operations from the panel account. The helper serializes edits, regenerates service configuration and attempts to restore the previous settings if applying a change fails. Keep that account and root-owned application files protected. Mailbox and administrator passwords use Argon2id.
+
+Keep encrypted, off-host backups. Take a consistent filesystem snapshot or stop writes before copying mail, configurations and the Roundcube database. Include the following locations.
+
+- `/var/vmail` for per-user Maildir contents
+- `/var/lib/maildesk` for authoritative domain, mailbox, alias and policy state including password hashes
+- `/etc/maildesk`, `/etc/opendkim`, `/etc/letsencrypt` and `/etc/roundcube` for credentials, signing keys, certificates and application settings
+- `/var/lib/roundcube` and `/var/lib/dbconfig-common` for Roundcube data. Check `/etc/roundcube/debian-db.php` for the actual SQLite location.
+- `/etc`, `/opt/maildesk` and `/usr/local/sbin/maildesk-password` for service configuration, systemd units and application files
+
+Test restoration on a separate host, preserving ownership and permissions. Avoid manual edits to generated `maildesk-*` lookup tables. To rebuild those files from restored state, stop admin writes, run `sudo /usr/bin/python3 -I /opt/maildesk/control.py --render`, validate with `postfix check`, `doveconf -n`, `spamassassin --lint` and `fail2ban-client -t` as root, then restart the affected services. Monitor disk usage, the queue and certificate expiry independently.
+
+For source tests on Debian 13, install `python3-flask python3-argon2 python3-dnspython python3-spf` and run `python3 -m unittest discover -s tests -v`. The bundled Inter font is covered by [the SIL Open Font License](panel/static/Inter-LICENSE.txt).

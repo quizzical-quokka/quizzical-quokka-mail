@@ -1,0 +1,56 @@
+{% macro icon(name, size=19) -%}
+{% set paths = {
+  'network':'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM6 16v-4h12v4M12 8v4',
+  'grid':'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  'globe':'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM3 12h18M12 2.5C6.5 8 6.5 16 12 21.5 17.5 16 17.5 8 12 2.5Z',
+  'inbox':'M3 12 6.4 4h11.2l3.4 8v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 13h5l2 3h4l2-3h5',
+  'forward':'M14 4l7 7-7 7v-4H9c-3 0-5 2-6 5v-3a9 9 0 0 1 9-9h2z',
+  'lock':'M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM12 15v2',
+  'key':'M14 14a6 6 0 1 0-4-4l-7 7v4h4v-3h3v-2zM16 8h.1',
+  'filter':'M3 4h18v3l-7 7v5l-4 2v-7L3 7z',
+  'shield':'M12 2Q7 5 4 5v7q0 6 8 10 8-4 8-10V5q-3 0-8-3ZM9 12l2 2 4-4',
+  'mail':'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 7l9 7 9-7',
+  'external':'M14 4h6v6M20 4 10 14M18 14v6H4V6h6',
+  'exit':'M10 4H4v16h6M9 12h12m-5-5 5 5-5 5',
+  'server':'M4 3h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM3 14h18v7H3zM7 6.5h.1M7 17.5h.1',
+  'plus':'M5 12h14M12 5v14','close':'M6 6l12 12M18 6 6 18','menu':'M3 6h18M3 12h18M3 18h18',
+  'arrow':'M4 12h16M14 6l6 6-6 6','chevron':'m9 6 6 6-6 6',
+  'refresh':'M4 11a8 8 0 0 1 14-5l2 3m0-5v5h-5M20 13a8 8 0 0 1-14 5l-2-3m0 5v-5h5',
+  'check':'M5 12l5 5L20 6','copy':'M9 9h11v12H9zM5 15H3V3h12v2',
+  'pulse':'M2 12h5l3-9 4 18 3-9h5','time':'M21 12A9 9 0 1 1 3 12a9 9 0 0 1 18 0M12 7v5l3 2',
+  'user':'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21q0-6 8-6t8 6',
+  'eye':'M2 12q10-15 20 0-10 15-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  'trash':'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'
+} %}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
+{% macro brand() %}<span class="brand"><img src="/admin/static/quokka.png" alt="" width="56" height="56"><span>Quizzical <span>Quokka Mail</span></span></span>{% endmacro %}
+{% macro token(action='') %}
+<input type="hidden" name="csrf" value="{{ session.csrf }}">
+{% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
+{% endmacro %}
+{% macro secret(new=false) %}
+<label for="password">{{ 'Mailbox password' if new else 'Administrator password' }}</label>
+<div class="secret"><input type="password" id="password" name="password" required maxlength="128" {% if new %}minlength="14" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}>
+<button type="button" class="plain square" data-eye aria-label="Show password">{{ icon('eye') }}</button></div>
+{% if new %}<small>Use at least 14 characters.</small>{% endif %}
+{% endmacro %}
+{% macro add(kind, text) %}
+<button data-open="{{ kind }}" class="button primary">{{ icon('plus',17) }}{{ text }}</button>
+{% endmacro %}
+{% macro badge(text, status='green') %}<span class="badge {{ status }}"><i></i>{{ text }}</span>{% endmacro %}
+{% macro submit(text='Save changes', danger=false) %}
+<div class="buttons"><button class="button" type="button" data-close>Cancel</button><button class="button {{ 'danger' if danger else 'primary' }}">{{ text }}</button></div>
+{% endmacro %}
+{% macro dialog(id, title, action, submit_text, danger=false) %}
+<dialog id="{{ id }}" aria-labelledby="{{ id }}-heading">
+<form method="post" action="/admin/apply">
+  <div class="dialoghead"><h2 id="{{ id }}-heading">{{ title }}</h2><button class="square plain" data-close type="button" aria-label="Close">{{ icon('close') }}</button></div>
+  {{ token(action) }}{{ caller() }}
+  {{ submit(submit_text,danger) }}
+</form>
+</dialog>
+{% endmacro %}
+{% macro record(type, name, value) %}
+<div class="record"><div><strong>{{ type }}</strong> <code>{{ name }}</code></div><div class="copy"><code>{{ value }}</code><button class="plain square" type="button" data-copy title="Copy value" aria-label="Copy value">{{ icon('copy',17) }}</button></div></div>
+{% endmacro %}

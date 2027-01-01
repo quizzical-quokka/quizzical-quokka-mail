@@ -1,0 +1,64 @@
+{% macro cell(value, label, copy=false) %}
+<div class="dns-cell">
+ <span class="mobile-label">{{ label }}</span>
+ {% if value|length > 120 %}
+ <details class="long-value"><summary><code>{{ value[:44] }}…</code>{{ icon('chevron',15) }}</summary><code>{{ value }}</code></details>
+ {% else %}<code>{{ value }}</code>{% endif %}
+ {% if copy %}<button type="button" class="plain square" data-copy aria-label="Copy {{ label|lower }}" title="Copy {{ label|lower }}">{{ icon('copy',15) }}</button>{% endif %}
+</div>
+{% endmacro %}
+
+{% if data.domains %}
+<div class="dns-intro">
+ {% if data.ips %}
+  <div><strong>{{ 'Configured' if data.manual_ips else 'Detected' }} server IPs</strong> <code>{{ data.ips|join(', ') }}</code></div>
+ {% else %}
+  <div class="missing-ip">No public IP detected. Set the server IPs to check addresses, SPF and reverse DNS.</div>
+ {% endif %}
+ <span>Last results are saved per domain. Recheck after DNS changes.</span>
+</div>
+<div class="stack reports">
+{% set selected = request.args.get('domain') %}
+{% for domain, entry in data.domains|dictsort %}
+ {% set report = entry.report %}
+ {% set expand = selected == domain or (selected not in data.domains and loop.first) %}
+ <section class="card report" id="{{ domain }}">
+  <div class="report-head">
+   <button type="button" class="disclosure" aria-controls="results-{{ loop.index }}" aria-expanded="{{ 'true' if expand else 'false' }}">
+    {{ icon('chevron',18) }}
+    <span class="domain-name"><strong>{{ domain }}</strong>
+     <small>{{ 'Checked ' ~ report.checked if report.checked else 'No checks yet' }}</small>
+    </span>
+    {{ badge((report.passed|string ~ ' of ' ~ report.rows|length|string ~ ' passed') if report.checked else 'Unchecked',report.level) }}
+   </button>
+   <form method="post" action="/admin/apply" class="recheck">
+    {{ token('dns_check') }}<input type="hidden" name="domain" value="{{ domain }}">
+    <button class="button primary" aria-label="Recheck DNS for {{ domain }}">{{ icon('refresh',16) }}<span>Recheck DNS</span></button>
+   </form>
+  </div>
+  <div class="dns-table" id="results-{{ loop.index }}" {% if not expand %}hidden{% endif %}>
+   <div class="dns-grid dns-columns"><span>Record</span><span>Status</span><span>Current value</span><span>Recommended value</span></div>
+   {% for row in report.rows %}
+    <div class="dns-grid dns-row">
+     <div class="dns-label"><strong>{{ row.name }}</strong><small>{{ row.owner }}</small></div>
+     <div class="dns-state">{{ badge({'green':'Pass','orange':'Review','red':'Fail','grey':'Pending'}[row.status],row.status) }}</div>
+     {{ cell(row.current,'Current value') }}
+     {{ cell(row.recommended,'Recommended value',row.name in ['MX','SPF','DKIM','DMARC'] and not row.recommended.endswith('…')) }}
+     {% if row.detail %}<small class="dns-detail {{ row.status }}-text">{{ row.detail }}</small>{% endif %}
+    </div>
+   {% endfor %}
+  </div>
+ </section>
+{% endfor %}
+</div>
+<p class="help">Only the DMARC policy and strict alignment tags are checked. Keep domain-specific options when updating DNS. SPF should include every legitimate sender.</p>
+{% else %}
+<div class="card empty"><a href="/admin/domains">Add a domain to start checking DNS</a></div>
+{% endif %}
+
+{% call dialog('server-ips','Public server IPs','dns_ips','Save IPs') %}
+<p>These addresses apply to all hosted domains. Enter the public IPv4 and IPv6 addresses used for mail, especially if your host is behind NAT.</p>
+<label>Expected IP addresses<input name="ips" value="{{ data.manual_ips|join(', ') }}" placeholder="Leave blank to detect automatically" maxlength="350" autocomplete="off"></label>
+<small>Enter up to eight addresses separated by commas. Saving clears previous DNS checks.</small>
+<p>This setting only changes the checks. Your server configuration and public DNS remain unchanged.</p>
+{% endcall %}

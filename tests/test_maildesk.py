@@ -1,0 +1,213 @@
+"""Run with python3 -m unittest discover -s tests from the checkout."""
+
+import copy
+import json
+import re
+import unittest
+from unittest.mock import patch
+
+import dns.rrset
+from argon2 import PasswordHasher
+
+import control
+from panel import NAV, create_app
+
+
+def example():
+    pair = {
+        "active": {
+            "selector": "mdtest",
+            "public": "ABCD",
+            "verified": True,
+            "checked": "2026-03-01",
+        },
+        "pending": None,
+    }
+    return {
+        "domains": {"example.org": pair},
+        "mailboxes": {},
+        "aliases": {},
+        "host": "mail.example.org",
+        "spam": {"score": 5.0, "tag": True},
+        "guard": {"attempts": 5, "window": 10, "ban": 60},
+        "events": [],
+    }
+
+
+class Backend(unittest.TestCase):
+    def setUp(self):
+        self.state = example()
+
+    def edit(self, action, **fields):
+        candidate = copy.deepcopy(self.state)
+        control.change(candidate, dict(action=action, **fields))
+        self.state = candidate
+
+    def test_injection_and_reserved_names(self):
+        for d in [
+            "*.domain.org",
+            "local",
+            "../etc/passwd",
+            "localhost",
+            "x.y\npostmap",
+            "mail.example.org",
+            "user@host.com",
+            "example.org",
+            "x;echo.com",
+            "-a.com",
+            "a..com",
+        ]:
+            with self.subTest(d=d), self.assertRaises(control.Invalid):
+                self.edit("domain_add", domain=d)
+        for a in [
+            "x@y.z",
+            "x..y@example.org",
+            "x:y@example.org",
+            "'x'@example.org",
+            "/@example.org",
+            "x\ny@example.org",
+            "a@b@example.org",
+            "@example.org",
+        ]:
+            with self.subTest(a=a), self.assertRaises(control.Invalid):
+                self.edit("mailbox_add", address=a, password="secure-password-15")
+
+    def test_mailboxes_and_aliases(self):
+        addr, alias = "john.doe@example.org", "hello@example.org"
+        self.edit("mailbox_add", address=addr.upper(), password="not-a-real-password")
+        files = control.mail_files(self.state)
+        self.assertIn(addr + ":{ARGON2ID}$argon2id$", files["users"])
+        self.assertNotIn("argon2", json.dumps(control.public(self.state)))
+        self.assertNotIn("not-a-real-password", json.dumps(self.state))
+        with self.assertRaises(control.Invalid):
+            self.edit("alias_add", address=alias, target="example@external.org")
+        self.edit("alias_add", address=alias, target=addr)
+        self.assertIn(f"{alias} {addr}", control.mail_files(self.state)["aliases"])
+        with self.assertRaises(control.Invalid):
+            self.edit("disable", address=addr)
+        self.edit("alias_remove", address=alias)
+        self.edit("disable", address=addr)
+        self.assertEqual(control.mail_files(self.state)["users"], "")
+        self.assertEqual(control.mail_files(self.state)["mailboxes"], "")
+        with self.assertRaises(control.Invalid):
+            self.edit("domain_remove", domain="example.org", confirm="example.org")
+        self.edit("enable", address=addr)
+        self.assertIn(addr, control.mail_files(self.state)["mailboxes"])
+
+    def test_numeric_settings(self):
+        for score in ["NaN", "1\nexec", "-1", "21", "5.01"]:
+            with self.assertRaises(control.Invalid):
+                self.edit("spam", score=score)
+        with self.assertRaises(control.Invalid):
+            self.edit("guard", attempts="2", window="100", ban="1\nenabled = false")
+        self.edit("guard", attempts="2", window="30", ban="1")
+        self.assertEqual(self.state["guard"]["window"], 30)
+        self.edit("spam", score="6.5")
+        self.assertEqual(self.state["spam"], {"score": 6.5, "tag": False})
+
+    def test_dns_record_must_be_unique_and_match(self):
+        name = "mdtest._domainkey.example.org."
+        key = self.state["domains"]["example.org"]["active"]
+        with patch("control.dns.resolver.resolve") as resolve:
+            resolve.return_value = dns.rrset.from_text(
+                name, 300, "IN", "TXT", '"v=DKIM1; k=rsa; p=AB" "CD"'
+            )
+            self.assertTrue(control.dns_matches("example.org", key))
+            resolve.assert_called_once_with(name, "TXT", lifetime=5)
+            resolve.return_value = dns.rrset.from_text(
+                name, 300, "IN", "TXT", '"v=DKIM1; k=rsa; p=ABCD"', '"v=DKIM1; p=other"'
+            )
+            self.assertFalse(control.dns_matches("example.org", key))
+            resolve.side_effect = dns.resolver.NXDOMAIN
+            self.assertFalse(control.dns_matches("example.org", key))
+
+    def test_key_rotation_requires_dns(self):
+        domain = "example.org"
+        with patch("control.new_key", return_value={"selector": "rotated", "verified": False}):
+            self.edit("key_stage", domain=domain)
+        with patch("control.dns_matches", return_value=False), self.assertRaises(control.Invalid):
+            self.edit("key_activate", domain=domain, selector="rotated")
+        self.assertEqual(self.state["domains"][domain]["active"]["selector"], "mdtest")
+        with patch("control.dns_matches", return_value=True):
+            self.edit("key_activate", domain=domain, selector="rotated")
+        self.assertEqual(self.state["domains"][domain]["active"]["selector"], "rotated")
+
+    def test_failed_reload_restores_old_configuration(self):
+        with (
+            patch("control.STATE") as path,
+            patch("control.render", side_effect=[OSError(), None]) as render,
+        ):
+            path.read_text.return_value = json.dumps(self.state)
+            with self.assertRaises(OSError):
+                control.handle({"action": "spam", "score": "10"})
+            self.assertEqual(render.call_args_list[-1].args, (self.state, "spam"))
+
+
+class Panel(unittest.TestCase):
+    def setUp(self):
+        self.state = example()
+        self.calls = []
+
+        def backend(fields):
+            self.calls.append(fields)
+            if fields["action"] == "status":
+                return {
+                    **control.public(self.state),
+                    "certificate": None,
+                    "services": {"Postfix": True},
+                }
+            return {"message": "Saved"}
+
+        self.app = create_app(
+            {"secret": "test", "hash": PasswordHasher().hash("demo-password")}, backend
+        )
+        self.app.config.update(
+            TESTING=True, SERVER_NAME="mail.example.org", PREFERRED_URL_SCHEME="https"
+        )
+        self.client = self.app.test_client()
+
+    def login(self):
+        response = self.client.get("/admin/login")
+        self.assertIn("Secure", response.headers["Set-Cookie"])
+        self.assertIn("HttpOnly", response.headers["Set-Cookie"])
+        token = re.search('name="csrf" value="([^"]+)"', response.text)[1]
+        result = self.client.post("/admin/login", data={"csrf": token, "password": "demo-password"})
+        self.assertEqual(result.status_code, 303)
+        return token
+
+    def test_authorization_and_csrf(self):
+        self.assertEqual(self.client.get("/admin/").status_code, 303)
+        self.assertEqual(self.client.post("/admin/apply", data={}).status_code, 400)
+        self.assertEqual(self.calls, [])
+        token = self.login()
+        self.assertEqual(
+            self.client.post("/admin/apply", data={"csrf": token, "action": "renew"}).status_code,
+            400,
+        )
+        with self.client.session_transaction("/admin/") as session:
+            fresh = session["csrf"]
+        self.assertEqual(
+            self.client.post("/admin/apply", data={"csrf": fresh, "action": "exec"}).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post("/admin/apply", data={"csrf": fresh, "action": "renew"}).status_code,
+            303,
+        )
+        self.assertEqual(self.calls, [{"action": "renew"}])
+        self.client.post("/admin/logout", data={"csrf": fresh})
+        self.assertEqual(self.client.get("/admin/").status_code, 303)
+
+    def test_all_pages(self):
+        self.login()
+        for enabled in (False, True):
+            if enabled:
+                self.state["mailboxes"]["hello@example.org"] = {"enabled": True}
+                self.state["aliases"]["info@example.org"] = "hello@example.org"
+            for section in NAV:
+                url = "/admin/" + (section if section != "overview" else "")
+                with self.subTest(url=url):
+                    result = self.client.get(url)
+                    self.assertEqual(result.status_code, 200)
+                    self.assertIn("no-store", result.headers["Cache-Control"])
+                    self.assertIn(NAV[section][0], result.text)

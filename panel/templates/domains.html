@@ -1,0 +1,74 @@
+{% set home = section=='overview' %}
+{% if home %}
+<div class="stats">
+ {% for slug,label,value,tint in [('domains','Domains',data.domains|length,'sea'),('mailboxes','Mailboxes',boxes|length,'blue'),('aliases','Aliases',data.aliases|length,'violet'),('certificate','TLS expiry',cert.days if cert else '—','amber')] %}
+ <a class="stat card" href="{{ url_for('page',section=slug) }}">
+   <div><span class="tile {{ tint }}">{{ icon(nav[slug][1],20) }}</span>{{ label }}</div>
+   <strong>{{ value }}{% if slug=='certificate' and cert %} <small>days</small>{% endif %}</strong>
+ </a>
+ {% endfor %}
+</div>
+<div class="dashboard">
+<div class="stack">
+{% endif %}
+<section class="card">
+<div class="cardhead"><h2>Mail domains</h2>{% if home %}<a href="/admin/domains">View all {{ icon('arrow',16) }}</a>{% endif %}</div>
+{% if data.domains %}
+<div class="table">
+<div class="tr th"><span>Domain</span><span>Mailboxes</span><span>DKIM DNS</span><span></span></div>
+{% for domain,entry in (data.domains|dictsort)[:5 if home else none] %}
+{% set key = entry.active %}
+{% if home %}<a class="tr row" href="/admin/domains#{{ domain }}">{% else %}
+<button class="tr row" id="{{ domain }}" data-open="records-{{ loop.index }}">{% endif %}
+ <span>{{ domain }}</span><span>{{ counts[domain] }}</span>
+ <span>{{ badge('Verified') if key.verified else badge('Mismatch' if key.checked else 'Unchecked','orange') }}</span>
+ {{ icon('chevron',16) }}
+{% if home %}</a>{% else %}</button>
+<dialog class="wide" id="records-{{ loop.index }}" aria-label="DNS records for {{ domain }}">
+ <div class="dialoghead"><h2>{{ domain }}</h2><button class="plain square" data-close aria-label="Close">{{ icon('close') }}</button></div>
+ <p>Merge SPF with your existing senders. Preserve other DMARC options and verify alignment before enforcing rejection.</p>
+ {{ record('MX',domain,'10 ' + data.host + '.') }}
+ {{ record('TXT',domain,'v=spf1 mx -all') }}
+ {{ record('TXT','_dmarc.'+domain,dmarc) }}
+ {{ record('TXT',key.selector+'._domainkey.'+domain,'v=DKIM1; k=rsa; p='+key.public) }}
+ <div class="buttons">
+  {% if not counts[domain] %}<button class="plain dangertext" data-open="remove-{{ loop.index }}">Remove domain</button>{% endif %}
+  <a class="button" href="{{ url_for('page',section='dns',domain=domain) }}">DNS Health</a>
+  <a class="button primary" href="/admin/dkim#{{ domain }}">Manage DKIM {{ icon('arrow',16) }}</a>
+ </div>
+</dialog>
+{% if not counts[domain] %}
+{% call dialog('remove-' ~ loop.index,'Remove domain','domain_remove','Remove domain',true) %}
+<input type="hidden" name="domain" value="{{ domain }}">
+<label>Type {{ domain }} to confirm<input name="confirm" required></label>
+<p>This stops receiving mail for this domain. Remove its aliases first.</p>
+{% endcall %}
+{% endif %}
+{% endif %}
+{% endfor %}
+</div>
+{% else %}<p class="empty">Add a domain to get started.</p>{% endif %}
+</section>
+{% if home %}
+<section class="card">
+ <div class="cardhead"><h2>Recent activity</h2>{{ icon('time',18) }}</div>
+ {% for date,message in data.events[:5] %}
+ <div class="activity"><span class="done">{{ icon('check',14) }}</span><span>{{ message }}<small>{{ date }}</small></span></div>
+ {% endfor %}
+</section>
+</div>
+<section class="card services">
+ <div class="cardhead"><h2>Services</h2>{{ icon('pulse',21) }}</div>
+ <div class="summary">{{ badge('All running') if active == data.services|length else badge((data.services|length - active)|string+' inactive','orange') }}<small>{{ active }} of {{ data.services|length }}</small></div>
+ {% for name,running in data.services.items() %}
+ <div class="service">{{ name }}<span class="{{ 'ok' if running else 'bad' }}"><i></i>{{ 'Running' if running else 'Inactive' }}</span></div>
+ {% endfor %}
+</section>
+</div>
+{% else %}
+<p class="help">Select a domain to see its MX, SPF, DMARC and DKIM records. All domains use {{ data.host }} for mail and web access.</p>
+{% endif %}
+{% call dialog('domain','Add domain','domain_add','Add domain') %}
+<label>Domain name<input name="domain" placeholder="example.org" required maxlength="225" autocomplete="off"></label>
+<p>A signing key and DNS instructions will be generated for this domain.</p>
+{% endcall %}
