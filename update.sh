@@ -98,10 +98,9 @@ if [[ ${1:-} == --apply ]]; then
     spamassassin --lint
     fail2ban-client -t
     apache2ctl configtest
-    systemctl restart dovecot opendkim spamd spamass-milter postfix fail2ban
-    systemctl restart php8.4-fpm
-    systemctl reload apache2
-    for unit in dovecot opendkim spamd spamass-milter postfix fail2ban apache2 php8.4-fpm; do
+    services=(dovecot opendkim spamd spamass-milter postfix fail2ban maildesk php8.4-fpm apache2)
+    systemctl restart "${services[@]}"
+    for unit in "${services[@]}"; do
         systemctl is-active --quiet "$unit" || die "Check journalctl -u $unit"
     done
     /usr/bin/python3 -I "$source_dir/tests/smoke.py" "$host" --connect-ip 127.0.0.1
