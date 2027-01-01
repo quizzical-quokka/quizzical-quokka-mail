@@ -2,11 +2,11 @@
 
 Quizzical Quokka Mail provisions a small, self-hosted mail system for one administrator and multiple mail domains. Apache serves a private administration panel at `https://mail.example.org/admin` and Roundcube at `https://mail.example.org/webmail`. Substitute your domain for `example.org` throughout.
 
-**Use a fresh Debian 13 server with systemd for a new installation.** The installer configures the host directly. It takes over mail and web service configuration, provisions local users, enables Fail2Ban jails, and requests a public Let's Encrypt certificate. It refuses existing installations of the main services, including Exim. Use a separate machine for a migration.
+**Use a fresh Debian 13 server with systemd for a new installation.** The installer configures the host directly.
 
 ## Before installation
 
-1. Choose a static public IP and a provider that allows inbound **and outbound TCP 25**, permits running a mail server, and lets you set reverse DNS. A practical starting point is 2 CPU cores and 4 GB RAM, with storage sized for the mailboxes and backups.
+1. Choose a static public IP and a provider that allows inbound **and outbound TCP 25**, permits running a mail server, and lets you set reverse DNS. A practical starting point is 1 CPU core and 1 GB RAM, with storage sized for the mailboxes and backups.
 2. Create an **A** record for `mail.example.org` pointing to that IP. Use DNS-only mode. Set the IP's **PTR** at the hosting provider to `mail.example.org`. Add an **AAAA** record only with working IPv6, matching reverse DNS and the same firewall rules. If the machine has outbound IPv6, configure reverse DNS there as well or disable outbound SMTP over IPv6.
 3. Keep SSH access, including a recovery console. Allow the following inbound TCP ports in both the provider and host firewalls. The installer does not change the base firewall policy.
 
@@ -24,7 +24,7 @@ Allow outbound DNS, SMTP, package updates, time synchronization, certificate req
 
 ## Install
 
-Copy the release archive to the target machine. From an interactive shell, extract and run the installer as root.
+From an interactive shell, extract and run the installer as root.
 
 ```sh
 git clone https://github.com/quizzical-quokka/quizzical-quokka-mail.git
@@ -32,7 +32,7 @@ cd quizzical-quokka-mail
 sudo ./install.sh example.org contact@example.net
 ```
 
-Pass the bare primary domain in lowercase, without `mail.`. The second argument is a working external address for Let's Encrypt. Running the installer accepts the [Let's Encrypt subscriber agreement](https://letsencrypt.org/repository/). Choose a long unique administrator password at the prompt. There is one administrator and no default password. A root shell can run the commands without `sudo`.
+Pass the bare primary domain in lowercase, without `mail.`. The second argument is a working external address for Let's Encrypt. Running the installer accepts the [Let's Encrypt subscriber agreement](https://letsencrypt.org/repository/). Choose a long unique administrator password at the prompt. There is one administrator and no default password.
 
 The installer uses Debian packages. It configures Apache, PHP 8.4 FPM, Roundcube with SQLite, Postfix, Dovecot 2.4, OpenDKIM, SpamAssassin, Fail2Ban and Certbot. It then checks both HTTPS login pages and the mail listeners over loopback, verifying the certificate. The portal redirects both public paths to their trailing-slash forms.
 
@@ -42,7 +42,7 @@ If installation stops partway through, resolve the reported failure and rerun th
 
 1. Visit **https://mail.example.org/admin** and use the administrator password. The primary domain is already present. Add secondary domains under **Domains**. Every domain uses the same mail host and certificate.
 2. In **Mailboxes**, create a mailbox with a strong password. Add `postmaster` and `abuse` aliases for each domain pointing to a monitored mailbox. Login names are full email addresses. Aliases only deliver to existing local mailboxes.
-3. Select a domain in **Domains** for the exact DNS names and values. Publish the records at your DNS provider. Enter names relative to the zone if your provider appends the domain automatically. For an existing domain, prepare users, lower the old MX TTL in advance, and switch MX only when ready.
+3. Select a domain in **Domains** for the exact DNS names and values. Publish the records at your DNS provider. Enter names relative to the zone if your provider appends the domain automatically.
 4. Open **DNS Health**, confirm the server IPs and choose **Recheck DNS** next to the domain. Allow for DNS caching. Check authentication results on messages received at another provider before enforcing a strict DMARC policy.
 5. Open **https://mail.example.org/webmail** and log in with the full mailbox address and mailbox password. Roundcube's **Settings → Filters** manages server-side Sieve rules. Other clients use `mail.example.org` for IMAPS on 993, ManageSieve on 4190 with STARTTLS, and authenticated SMTP submission on either port 587 with STARTTLS or port 465 with implicit TLS. Use the same hostname for secondary domains.
 
