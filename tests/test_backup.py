@@ -89,8 +89,8 @@ class Backup(unittest.TestCase):
                 )
 
     def test_sftp_upload_reports_remote_transfer_error(self):
-        host_key = b"backup.example.org ssh-ed25519 AAAATESTKEY\\n"
-        fingerprint = b"256 SHA256:" + b"A" * 43 + b" host (ED25519)\\n"
+        host_key = b"backup.example.org ssh-ed25519 AAAATESTKEY\n"
+        fingerprint = b"256 SHA256:" + b"A" * 43 + b" host (ED25519)\n"
 
         def run(command, **kwargs):
             if command[0] == "ssh-keyscan":
@@ -100,7 +100,7 @@ class Backup(unittest.TestCase):
             self.assertEqual(command[0], "sftp")
             self.assertEqual(kwargs["stderr"], subprocess.PIPE)
             return subprocess.CompletedProcess(
-                command, 1, stderr=b"Permission denied\\n"
+                command, 1, stderr=b"Permission denied\n"
             )
 
         with tempfile.TemporaryDirectory() as temporary:
