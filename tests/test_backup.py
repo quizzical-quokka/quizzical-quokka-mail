@@ -12,20 +12,21 @@ import backup
 
 
 class Backup(unittest.TestCase):
-    def test_roundcube_database_path_comes_from_sqlite_dsn_as_www_data(self):
+    def test_roundcube_database_path_uses_php_without_privilege_switch(self):
         configured_path = "/var/lib/dbconfig-common/sqlite3/roundcube/roundcube"
         with patch.object(
             backup.subprocess,
             "run",
             return_value=subprocess.CompletedProcess(
-                ["runuser"], 0, stdout=(configured_path + "\n").encode()
+                ["/usr/bin/php"], 0, stdout=(configured_path + "\n").encode()
             ),
         ) as run:
             self.assertEqual(
                 backup.roundcube_database_path(),
                 Path(configured_path),
             )
-        self.assertEqual(run.call_args.args[0][:4], ["runuser", "-u", "www-data", "--"])
+        self.assertEqual(run.call_args.args[0][:2], ["/usr/bin/php", "-r"])
+        self.assertNotIn("runuser", run.call_args.args[0])
         php = run.call_args.args[0][-1]
         self.assertIn("$config['db_dsnw']", php)
         self.assertIn("str_starts_with($dsn, 'sqlite:/')", php)
