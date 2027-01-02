@@ -75,7 +75,9 @@ class Backup(unittest.TestCase):
             (config / "main.cf").write_text("myhostname = mail.example.org\n")
             roundcube = root / "var" / "lib" / "roundcube"
             roundcube.mkdir(parents=True)
-            database = roundcube / "roundcube.sqlite"
+            dbconfig = root / "var" / "lib" / "dbconfig-common" / "sqlite3" / "roundcube"
+            dbconfig.mkdir(parents=True)
+            database = dbconfig / "roundcube"
             connection = sqlite3.connect(database)
             connection.execute("CREATE TABLE contacts (email TEXT)")
             connection.execute("INSERT INTO contacts VALUES ('user@example.org')")
@@ -88,7 +90,8 @@ class Backup(unittest.TestCase):
             with (
                 patch.object(backup, "STATE", state),
                 patch.object(backup, "ROUND_CUBE", roundcube),
-                patch.object(backup, "SOURCES", (state, config, roundcube)),
+                patch.object(backup, "ROUND_CUBE_DATABASE", database),
+                patch.object(backup, "SOURCES", (state, config, roundcube, database)),
             ):
                 backup.encrypt_backup(
                     {"encryption_passphrase": "test-only-backup-passphrase"},
@@ -118,7 +121,7 @@ class Backup(unittest.TestCase):
                 database_name = next(
                     name
                     for name in archive.getnames()
-                    if name.endswith("/var/lib/roundcube/roundcube.sqlite")
+                    if name.endswith("/var/lib/dbconfig-common/sqlite3/roundcube/roundcube")
                 )
                 db_copy = archive.extractfile(database_name).read()
                 self.assertTrue(db_copy.startswith(b"SQLite format 3\x00"))

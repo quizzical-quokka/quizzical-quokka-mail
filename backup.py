@@ -18,6 +18,7 @@ STATE = ROOT / "state.json"
 STATUS = ROOT / "backup-status.json"
 LOCK = ROOT / "control.lock"
 ROUND_CUBE = Path("/var/lib/roundcube")
+ROUND_CUBE_DATABASE = Path("/var/lib/dbconfig-common/sqlite3/roundcube/roundcube")
 SOURCES = (
     Path("/etc/apache2"),
     Path("/etc/dovecot"),
@@ -41,6 +42,7 @@ SOURCES = (
     Path("/var/lib/maildesk/private/state.json"),
     Path("/var/lib/spamassassin"),
     ROUND_CUBE,
+    ROUND_CUBE_DATABASE,
     Path("/var/vmail"),
 )
 REQUIRED_SOURCES = (
@@ -77,7 +79,10 @@ def sqlite_snapshots(work):
     snapshots = {}
     if not ROUND_CUBE.is_dir():
         raise RuntimeError("The Roundcube data directory is missing.")
-    for path in ROUND_CUBE.rglob("*"):
+    paths = list(ROUND_CUBE.rglob("*"))
+    if ROUND_CUBE_DATABASE.exists():
+        paths.append(ROUND_CUBE_DATABASE)
+    for path in paths:
         if path.is_symlink() or not path.is_file():
             continue
         try:
@@ -121,7 +126,14 @@ def add_tree(archive, path, snapshots, state):
     if not path.exists() and not path.is_symlink():
         return
     if path == ROUND_CUBE:
-        replaced = {str(item.relative_to(ROUND_CUBE)) for item in snapshots}
+        roundcube_snapshots = {
+            original: snapshot
+            for original, snapshot in snapshots.items()
+            if ROUND_CUBE in original.parents
+        }
+        replaced = {
+            str(item.relative_to(ROUND_CUBE)) for item in roundcube_snapshots
+        }
 
         def filter_member(member):
             relative = member.name.removeprefix(name + "/")
@@ -135,12 +147,19 @@ def add_tree(archive, path, snapshots, state):
             return member
 
         archive.add(path, arcname=name, recursive=True, filter=filter_member)
-        for original, snapshot in snapshots.items():
+        for original, snapshot in roundcube_snapshots.items():
             arcname = f"{name}/{original.relative_to(ROUND_CUBE)}"
             info = archive.gettarinfo(str(original), arcname=arcname)
             info.size = snapshot.stat().st_size
             with snapshot.open("rb") as source:
                 archive.addfile(info, source)
+        return
+
+    if path in snapshots:
+        info = archive.gettarinfo(str(path), arcname=name)
+        info.size = snapshots[path].stat().st_size
+        with snapshots[path].open("rb") as source:
+            archive.addfile(info, source)
         return
 
     def filter_member(member):
