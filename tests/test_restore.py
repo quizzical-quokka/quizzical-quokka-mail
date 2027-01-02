@@ -110,6 +110,18 @@ class RestoreArchiveTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "beneath a symlink"):
                 restore.inspect_archive(path)
 
+    def test_rejects_child_listed_before_archive_symlink(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "unsafe-order.tar.gz"
+            with tarfile.open(path, "w:gz") as archive:
+                self.add_file(archive, "var/vmail/redirect/message", b"unsafe")
+                link = tarfile.TarInfo("var/vmail/redirect")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "mailboxes"
+                archive.addfile(link)
+            with self.assertRaisesRegex(RuntimeError, "beneath a symlink"):
+                restore.inspect_archive(path)
+
     def test_rejects_duplicate_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "duplicate.tar.gz"
