@@ -355,10 +355,15 @@ def lines(entries):
 
 def mail_files(state):
     boxes = {a: b["hash"] for a, b in state["mailboxes"].items() if b["enabled"]}
+    senders = {addr: addr for addr in boxes}
+    senders.update(
+        {alias: target for alias, target in state["aliases"].items() if target in boxes}
+    )
     return {
         "domains": lines(dict.fromkeys(state["domains"], "OK")),
         "mailboxes": lines({a: a for a in boxes}),
         "aliases": lines(state["aliases"]),
+        "sender-login": lines(senders),
         "users": "".join(f"{addr}:{value}::::::\n" for addr, value in sorted(boxes.items())),
     }
 

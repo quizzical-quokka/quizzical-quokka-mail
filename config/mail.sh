@@ -194,7 +194,7 @@ postconf -P \
   'submission/inet/syslog_name=postfix/submission' \
   'submission/inet/smtpd_tls_security_level=encrypt' \
   'submission/inet/smtpd_sasl_auth_enable=yes' \
-  'submission/inet/smtpd_sender_login_maps=hash:/etc/postfix/maildesk-mailboxes' \
+  'submission/inet/smtpd_sender_login_maps=hash:/etc/postfix/maildesk-sender-login' \
   'submission/inet/smtpd_sender_restrictions=reject_non_fqdn_sender,reject_sender_login_mismatch' \
   'submission/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject' \
   'submission/inet/smtpd_recipient_restrictions=permit_sasl_authenticated,reject' \
@@ -203,7 +203,7 @@ postconf -P \
   'smtps/inet/smtpd_tls_wrappermode=yes' \
   'smtps/inet/smtpd_tls_security_level=encrypt' \
   'smtps/inet/smtpd_sasl_auth_enable=yes' \
-  'smtps/inet/smtpd_sender_login_maps=hash:/etc/postfix/maildesk-mailboxes' \
+  'smtps/inet/smtpd_sender_login_maps=hash:/etc/postfix/maildesk-sender-login' \
   'smtps/inet/smtpd_sender_restrictions=reject_non_fqdn_sender,reject_sender_login_mismatch' \
   'smtps/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject' \
   'smtps/inet/smtpd_recipient_restrictions=permit_sasl_authenticated,reject' \

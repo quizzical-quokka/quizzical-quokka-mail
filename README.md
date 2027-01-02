@@ -44,7 +44,7 @@ If installation stops partway through, resolve the reported failure and rerun th
 2. In **Mailboxes**, create a mailbox with a strong password. Add `postmaster` and `abuse` aliases for each domain pointing to a monitored mailbox. Login names are full email addresses. Aliases only deliver to existing local mailboxes.
 3. Select a domain in **Domains** for the exact DNS names and values. Publish the records at your DNS provider. Enter names relative to the zone if your provider appends the domain automatically.
 4. Open **DNS Health**, confirm the server IPs and choose **Recheck DNS** next to the domain. Allow for DNS caching. Check authentication results on messages received at another provider before enforcing a strict DMARC policy.
-5. Open **https://mail.example.org/webmail** and log in with the full mailbox address and mailbox password. Roundcube's **Settings → Filters** manages server-side Sieve rules. Other clients use `mail.example.org` for IMAPS on 993, ManageSieve on 4190 with STARTTLS, and authenticated SMTP submission on either port 587 with STARTTLS or port 465 with implicit TLS. Use the same hostname for secondary domains.
+5. Open **https://mail.example.org/webmail** and log in with the full mailbox address and mailbox password. To send from an alias, add it under Roundcube **Settings → Identities**; the alias must already point to that mailbox in the administration panel. Roundcube's **Settings → Filters** manages server-side Sieve rules. Other clients use `mail.example.org` for IMAPS on 993, ManageSieve on 4190 with STARTTLS, and authenticated SMTP submission on either port 587 with STARTTLS or port 465 with implicit TLS. Use the same hostname for secondary domains.
 
 For a domain sending only through this server, these are typical DNS records. The panel supplies the real selector and public key.
 
@@ -90,7 +90,7 @@ This checks the login pages, TLS, authentication policy, authenticated delivery 
 | Overview | Counts, service status, certificate lifetime and recent changes |
 | Domains | Add domains, display DNS records and remove empty domains |
 | Mailboxes | Create, reset passwords, disable or re-enable accounts |
-| Aliases | Add or remove a local forwarding address |
+| Aliases | Add or remove a local forwarding address; an alias can send through the mailbox it points to |
 | DNS Health | Compare DNS values, set expected addresses and recheck individual domains |
 | TLS certificate | Inspect the shared certificate and ask Certbot to renew if due. Its timer renews automatically and a hook reloads all three TLS services. |
 | DKIM keys | Inspect the active public key, check DNS, stage a new RSA-2048 selector and switch once its DNS matches |

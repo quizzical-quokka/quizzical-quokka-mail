@@ -82,13 +82,18 @@ class Backend(unittest.TestCase):
         with self.assertRaises(control.Invalid):
             self.edit("alias_add", address=alias, target="example@external.org")
         self.edit("alias_add", address=alias, target=addr)
-        self.assertIn(f"{alias} {addr}", control.mail_files(self.state)["aliases"])
+        files = control.mail_files(self.state)
+        self.assertIn(f"{alias} {addr}", files["aliases"])
+        self.assertIn(f"{alias} {addr}", files["sender-login"])
+        self.assertIn(f"{addr} {addr}", files["sender-login"])
         with self.assertRaises(control.Invalid):
             self.edit("disable", address=addr)
         self.edit("alias_remove", address=alias)
+        self.assertNotIn(alias, control.mail_files(self.state)["sender-login"])
         self.edit("disable", address=addr)
         self.assertEqual(control.mail_files(self.state)["users"], "")
         self.assertEqual(control.mail_files(self.state)["mailboxes"], "")
+        self.assertEqual(control.mail_files(self.state)["sender-login"], "")
         with self.assertRaises(control.Invalid):
             self.edit("domain_remove", domain="example.org", confirm="example.org")
         self.edit("enable", address=addr)
