@@ -96,6 +96,11 @@ This checks the login pages, TLS, authentication policy, authenticated delivery 
 | DKIM keys | Inspect the active public key, check DNS, stage a new RSA-2048 selector and switch once its DNS matches |
 | SpamAssassin | Set the spam score threshold and toggle the subject prefix on incoming mail |
 | Fail2Ban | Set retry count, observation window and ban duration for IMAPS, submission, the panel and Roundcube |
+| Backups | Configure encrypted local or SFTP backups and run one manually. A systemd timer starts backups daily at 2:00 am in the server's time zone. |
+
+Backups contain mailbox files, user and service state, mail and web configuration, TLS and DKIM keys, and Roundcube data. The Roundcube SQLite database is copied using SQLite's online backup API. Archives are gzip-compressed and encrypted with GnuPG AES-256 before they are written or transferred. Local archives are kept in a root-only directory below `/var/backups`; SFTP uses an administrator-provided private key and a pinned SHA256 host-key fingerprint. The remote directory must already exist. The encryption passphrase and SFTP private key are deliberately excluded from the archive. Keep the passphrase separately: restore/decrypt with `gpg --output maildesk.tar.gz --decrypt maildesk-....tar.gz.gpg`.
+
+The Backups page shows the last run's status. Scheduled and manual runs use the same service; failures are available in `journalctl -u maildesk-backup.service`. For SFTP, obtain the host-key fingerprint through a trusted channel and configure remote storage retention at the SFTP destination.
 
 **Data retention.** Disabling a mailbox blocks new authentication and delivery. Existing mail remains on disk. Remove dependent aliases first. Quizzical Quokka Mail deliberately provides no mailbox purge button. Domains with mailboxes cannot be deleted. Retired DKIM files remain on disk for the administrator to archive securely. When rotating, keep the previous public TXT record for at least seven days after activation for delayed mail.
 

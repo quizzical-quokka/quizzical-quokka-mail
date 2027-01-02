@@ -1,0 +1,22 @@
+[Unit]
+Description=Quizzical Quokka Mail encrypted backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/maildesk/backup.py
+User=root
+Group=root
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ReadWritePaths=/var/backups /var/tmp /var/lib/maildesk/private
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=infinity

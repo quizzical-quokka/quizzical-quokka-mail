@@ -18,7 +18,10 @@ source /etc/os-release
 if [[ ${1:-} == --apply ]]; then
     [[ $# == 2 && -d $2 ]] || usage
     source_dir=$(realpath -e -- "$2")
-    [[ -f $source_dir/control.py && -f $source_dir/config/mail.sh &&
+    [[ -f $source_dir/control.py && -f $source_dir/backup.py &&
+        -f $source_dir/config/maildesk-backup.service &&
+        -f $source_dir/config/maildesk-backup.timer &&
+        -f $source_dir/config/mail.sh &&
         -f $source_dir/config/web-roundcube.php.in &&
         -f $source_dir/config/web-brand.php &&
         -f $source_dir/panel/__init__.py &&
@@ -59,11 +62,13 @@ if [[ ${1:-} == --apply ]]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y --no-install-recommends \
-        dovecot-sieve dovecot-managesieved roundcube-plugins
+        dovecot-sieve dovecot-managesieved roundcube-plugins openssh-client
 
     install -d -m 0755 /opt/maildesk /opt/maildesk/panel{,/templates,/static}
     install -m 0644 "$source_dir/control.py" "$source_dir/dnshealth.py" \
-        "$source_dir/spfcheck.py" /opt/maildesk/
+        "$source_dir/spfcheck.py" "$source_dir/backup.py" /opt/maildesk/
+    install -m 0644 "$source_dir/config/maildesk-backup.service" \
+        "$source_dir/config/maildesk-backup.timer" /etc/systemd/system/
     install -m 0644 "$source_dir/panel/__init__.py" /opt/maildesk/panel/
     install -m 0644 "$source_dir"/panel/templates/*.html /opt/maildesk/panel/templates/
     install -m 0644 "$source_dir"/panel/static/* /opt/maildesk/panel/static/
@@ -98,6 +103,7 @@ if [[ ${1:-} == --apply ]]; then
     /usr/bin/python3 -I /opt/maildesk/control.py --render
 
     systemctl daemon-reload
+    systemctl enable --now maildesk-backup.timer
     postfix check
     doveconf -n >/dev/null
     opendkim -n -x /etc/opendkim.conf
