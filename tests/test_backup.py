@@ -12,6 +12,18 @@ import backup
 
 
 class Backup(unittest.TestCase):
+    def test_backup_service_allows_sqlite_wal_shared_memory_without_weakening_hardening(self):
+        service = (
+            Path(__file__).resolve().parents[1] / "config" / "maildesk-backup.service"
+        ).read_text()
+        self.assertIn("ProtectSystem=strict", service)
+        self.assertIn("NoNewPrivileges=yes", service)
+        self.assertIn(
+            "ReadWritePaths=/var/backups /var/tmp /var/lib/maildesk/private "
+            "/var/lib/dbconfig-common/sqlite3/roundcube",
+            service,
+        )
+
     def test_roundcube_database_path_uses_php_without_privilege_switch(self):
         configured_path = "/var/lib/dbconfig-common/sqlite3/roundcube/roundcube"
         with patch.object(
