@@ -12,6 +12,21 @@ import backup
 
 
 class Backup(unittest.TestCase):
+    def test_roundcube_database_path_comes_from_php_config_as_www_data(self):
+        configured_path = "/var/lib/dbconfig-common/sqlite3/roundcube/roundcube"
+        with patch.object(
+            backup.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(
+                ["runuser"], 0, stdout=(configured_path + "\n").encode()
+            ),
+        ) as run:
+            self.assertEqual(
+                backup.roundcube_database_path(),
+                Path(configured_path),
+            )
+        self.assertEqual(run.call_args.args[0][:4], ["runuser", "-u", "www-data", "--"])
+
     def test_sftp_upload_uses_password_auth_without_exposing_password_in_command(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
@@ -75,7 +90,9 @@ class Backup(unittest.TestCase):
             (config / "main.cf").write_text("myhostname = mail.example.org\n")
             roundcube = root / "var" / "lib" / "roundcube"
             roundcube.mkdir(parents=True)
-            database = roundcube / "roundcube.sqlite"
+            dbconfig = root / "var" / "lib" / "dbconfig-common" / "sqlite3" / "roundcube"
+            dbconfig.mkdir(parents=True)
+            database = dbconfig / "roundcube"
             connection = sqlite3.connect(database)
             connection.execute("CREATE TABLE contacts (email TEXT)")
             connection.execute("INSERT INTO contacts VALUES ('user@example.org')")
@@ -89,6 +106,7 @@ class Backup(unittest.TestCase):
                 patch.object(backup, "STATE", state),
                 patch.object(backup, "ROUND_CUBE", roundcube),
                 patch.object(backup, "SOURCES", (state, config, roundcube)),
+                patch.object(backup, "roundcube_database_path", return_value=database),
             ):
                 backup.encrypt_backup(
                     {"encryption_passphrase": "test-only-backup-passphrase"},
@@ -118,7 +136,7 @@ class Backup(unittest.TestCase):
                 database_name = next(
                     name
                     for name in archive.getnames()
-                    if name.endswith("/var/lib/roundcube/roundcube.sqlite")
+                    if name.endswith("/var/lib/dbconfig-common/sqlite3/roundcube/roundcube")
                 )
                 db_copy = archive.extractfile(database_name).read()
                 self.assertTrue(db_copy.startswith(b"SQLite format 3\x00"))
