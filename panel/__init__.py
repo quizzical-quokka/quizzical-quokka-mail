@@ -32,12 +32,15 @@ NAV = {
     "dns": ("DNS Health", "network"),
     "certificate": ("TLS certificate", "lock"),
     "dkim": ("DKIM keys", "key"),
-    "spam": ("SpamAssassin", "filter"),
-    "guard": ("Fail2Ban", "shield"),
-    "admin-ip-restriction": ("Admin IP restriction", "lock"),
-    "webmail-ip-restriction": ("Webmail IP restriction", "lock"),
+    "security": ("Security", "shield"),
     "customization": ("Customization", "user"),
     "backups": ("Backups", "server"),
+}
+LEGACY_SECURITY_PAGES = {
+    "spam",
+    "guard",
+    "admin-ip-restriction",
+    "webmail-ip-restriction",
 }
 TARGETS = {
     "dns_check": "dns",
@@ -54,10 +57,10 @@ TARGETS = {
     "key_stage": "dkim",
     "key_activate": "dkim",
     "renew": "certificate",
-    "spam": "spam",
-    "guard": "guard",
-    "admin_ip_restriction": "admin-ip-restriction",
-    "webmail_ip_restriction": "webmail-ip-restriction",
+    "spam": "security",
+    "guard": "security",
+    "admin_ip_restriction": "security",
+    "webmail_ip_restriction": "security",
     "customization": "customization",
     "backup_config": "backups",
     "backup_now": "backups",
@@ -156,6 +159,8 @@ def create_app(credentials=None, backend=control):
     @app.get("/admin/", defaults={"section": "overview"})
     @app.get("/admin/<section>")
     def page(section):
+        if section in LEGACY_SECURITY_PAGES:
+            return redirect(url_for("page", section="security"), 302)
         if section not in NAV:
             abort(404)
         data = call({"action": "status", "section": section})

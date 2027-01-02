@@ -47,25 +47,52 @@
   </form>
  </div>
 </section>
-{% else %}
-{% set spam = section=='spam' %}
+{% elif section=='security' %}
 <section class="card">
- <div class="cardhead"><h2>{{ 'Incoming mail' if spam else 'Login protection' }}</h2>{{ icon('filter' if spam else 'shield') }}</div>
+ <div class="cardhead"><h2>SpamAssassin</h2>{{ icon('filter') }}</div>
  <form class="body" action="/admin/apply" method="post">
-  {{ token(section) }}
-  {% if spam %}
+  {{ token('spam') }}
   <p>Flag suspicious messages on all hosted domains. Flagged mail is still delivered.</p>
   <label>Spam score threshold<input type="number" name="score" min="1" max="20" step="0.1" required value="{{ data.spam.score }}"></label>
   <small>A lower score catches more messages. The default is 5.0.</small>
   <label class="check"><input type="checkbox" name="tag" {% if data.spam.tag %}checked{% endif %}>Prefix flagged subjects with [SPAM]</label>
   <p>Messages over 1,024,000 bytes skip scanning.</p>
-  {% else %}
+  <div class="buttons"><button class="button primary">Save changes</button></div>
+ </form>
+</section>
+<section class="card">
+ <div class="cardhead"><h2>Fail2Ban</h2>{{ icon('shield') }}</div>
+ <form class="body" action="/admin/apply" method="post">
+  {{ token('guard') }}
   <p>Temporarily block an IP address after repeated failed sign-ins. Each service counts attempts separately.</p>
   {% for key,label,minimum,maximum in [('attempts','Failed attempts',2,20),('window','Time window in minutes',1,1440),('ban','Ban duration in minutes',1,10080)] %}
   <label>{{ label }}<input type="number" name="{{ key }}" min="{{ minimum }}" max="{{ maximum }}" required value="{{ data.guard[key] }}"></label>
   {% endfor %}
   <p>Applies to mail submission, IMAPS, Roundcube and Quizzical Quokka Mail. A web ban covers both web apps on port 443.</p>
-  {% endif %}
+  <div class="buttons"><button class="button primary">Save changes</button></div>
+ </form>
+</section>
+<section class="card">
+ <div class="cardhead"><h2>Admin IP restriction</h2>{{ icon('lock') }}</div>
+ <form class="body" action="/admin/apply" method="post">
+  {{ token('admin_ip_restriction') }}
+  <p>Limit access to /admin to the IP addresses or CIDR ranges below. Enter one address or range per line; IPv4 and IPv6 are supported.</p>
+  <label>Allowed IP addresses and ranges
+   <textarea name="networks" rows="6" maxlength="4096" placeholder="203.0.113.10&#10;2001:db8:1234::/48">{{ data.admin_ip_restriction|join('\n') }}</textarea>
+  </label>
+  <small>Saving applies immediately. An empty list allows access from any IP. Make sure your current IP is included before restricting the administration panel.</small>
+  <div class="buttons"><button class="button primary">Save changes</button></div>
+ </form>
+</section>
+<section class="card">
+ <div class="cardhead"><h2>Webmail IP restriction</h2>{{ icon('lock') }}</div>
+ <form class="body" action="/admin/apply" method="post">
+  {{ token('webmail_ip_restriction') }}
+  <p>Limit access to /webmail to the IP addresses or CIDR ranges below. Enter one address or range per line; IPv4 and IPv6 are supported.</p>
+  <label>Allowed IP addresses and ranges
+   <textarea name="networks" rows="6" maxlength="4096" placeholder="203.0.113.10&#10;2001:db8:1234::/48">{{ data.webmail_ip_restriction|join('\n') }}</textarea>
+  </label>
+  <small>Saving applies immediately. An empty list allows access from any IP.</small>
   <div class="buttons"><button class="button primary">Save changes</button></div>
  </form>
 </section>
