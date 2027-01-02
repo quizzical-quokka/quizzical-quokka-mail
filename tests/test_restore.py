@@ -35,8 +35,9 @@ class RestoreArchiveTests(unittest.TestCase):
                 "etc/roundcube/config.inc.php",
             ):
                 self.add_file(archive, name, b"test")
+            self.add_file(archive, "etc/roundcube/maildesk/brand.php", b"old Roundcube integration")
             self.add_file(archive, restore.STATE_MEMBER, json.dumps(state).encode())
-            for name in ("var/lib/roundcube", "var/vmail", "etc/apache2", "etc/letsencrypt", "etc/systemd/system"):
+            for name in ("var/lib/roundcube", "var/vmail", "etc/apache2", "etc/letsencrypt", "etc/roundcube/maildesk", "etc/systemd/system"):
                 self.add_dir(archive, name)
             if include_database:
                 self.add_file(
@@ -71,6 +72,8 @@ class RestoreArchiveTests(unittest.TestCase):
                 "etc/letsencrypt/live/mail.example.org/fullchain.pem", selected
             )
             self.assertNotIn("etc/systemd/system/maildesk-backup.service", selected)
+            self.assertIn("etc/roundcube/config.inc.php", selected)
+            self.assertNotIn("etc/roundcube/maildesk/brand.php", selected)
             self.assertGreater(total_size, 0)
 
     def test_rejects_archive_without_roundcube_database(self):
