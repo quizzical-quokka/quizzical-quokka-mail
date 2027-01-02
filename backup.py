@@ -343,9 +343,9 @@ def sftp_upload(config, encrypted_file, filename, work):
             "-",
             "-P",
             str(port),
-        "-oIdentityAgent=none",
-        "-oStrictHostKeyChecking=yes",
-        f"-oUserKnownHostsFile={known_hosts}",
+            "-oIdentityAgent=none",
+            "-oStrictHostKeyChecking=yes",
+            f"-oUserKnownHostsFile={known_hosts}",
             "-oConnectTimeout=20",
         ]
     )
