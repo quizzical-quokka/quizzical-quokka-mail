@@ -83,9 +83,11 @@ def roundcube_database_path():
             "php",
             "-r",
             "require '/etc/roundcube/config.inc.php'; "
-            "if (!isset($config['db_dsnw']) || !is_string($config['db_dsnw']) || "
-            "!str_starts_with($config['db_dsnw'], 'sqlite:/')) { exit(1); } "
-            "$path = explode('?', substr($config['db_dsnw'], 7), 2)[0]; "
+            "$dsn = $config['db_dsnw'] ?? null; "
+            "if (!is_string($dsn) || "
+            "(!str_starts_with($dsn, 'sqlite:/') && "
+            "!str_starts_with($dsn, 'sqlite3:/'))) { exit(1); } "
+            "$path = explode('?', substr($dsn, strpos($dsn, ':') + 1), 2)[0]; "
             "if ($path === '') { exit(1); } "
             "echo '/' . ltrim($path, '/'), PHP_EOL;",
         ],
