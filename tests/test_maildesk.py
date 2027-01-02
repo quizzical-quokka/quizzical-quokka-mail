@@ -1,9 +1,13 @@
 """Run with python3 -m unittest discover -s tests from the checkout."""
 
 import copy
+import base64
 import json
 import re
+import struct
 import unittest
+import zlib
+from io import BytesIO
 from unittest.mock import patch
 
 import dns.rrset
@@ -109,6 +113,38 @@ class Backend(unittest.TestCase):
         self.assertEqual(self.state["guard"]["window"], 30)
         self.edit("spam", score="6.5")
         self.assertEqual(self.state["spam"], {"score": 6.5, "tag": False})
+
+    def test_customization_and_uploaded_png_validation(self):
+        state = self.state
+        control.change(state, {"action": "customization", "name": "Example Mail"})
+        self.assertEqual(state["customization"]["name"], "Example Mail")
+        def chunk(kind, payload):
+            return (
+                struct.pack(">I", len(payload))
+                + kind
+                + payload
+                + struct.pack(">I", zlib.crc32(kind + payload))
+            )
+
+        png = (
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\0\0\0\0\0"))
+            + chunk(b"IEND", b"")
+        )
+        fields = {"light_logo": base64.b64encode(png).decode()}
+        uploads = control.brand_uploads(fields)
+        filename = next(iter(uploads))
+        self.assertRegex(filename, r"^light_logo-[a-f0-9]{64}[.]png$")
+        self.assertEqual(uploads[filename], png)
+        control.change(state, {"action": "customization", "name": "Example Mail", **fields})
+        self.assertEqual(state["customization"]["light_logo"], filename)
+        for name in ["", "  ", "x" * 81, "bad\nname"]:
+            with self.subTest(name=name), self.assertRaises(control.Invalid):
+                control.change(state, {"action": "customization", "name": name})
+        for image in ["not base64", base64.b64encode(b"not png").decode()]:
+            with self.subTest(image=image), self.assertRaises(control.Invalid):
+                control.brand_uploads({"favicon": image})
 
     def test_ip_restrictions_are_validated_and_independent(self):
         self.edit(
@@ -276,3 +312,27 @@ class Panel(unittest.TestCase):
                 )
                 self.assertEqual(result.status_code, 303)
                 self.assertEqual(self.calls[-1]["action"], action)
+
+    def test_customization_page_and_image_submission(self):
+        self.login()
+        page = self.client.get("/admin/customization")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('enctype="multipart/form-data"', page.text)
+        self.assertIn('name="light_logo"', page.text)
+        token = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+        result = self.client.post(
+            "/admin/apply",
+            data={
+                "csrf": token,
+                "action": "customization",
+                "name": "Custom Mail",
+                "light_logo": (BytesIO(b"png content"), "logo.png"),
+                "dark_logo": (BytesIO(b""), ""),
+                "favicon": (BytesIO(b""), ""),
+            },
+        )
+        self.assertEqual(result.status_code, 303)
+        self.assertEqual(self.calls[-1]["action"], "customization")
+        self.assertEqual(self.calls[-1]["name"], "Custom Mail")
+        self.assertEqual(self.calls[-1]["light_logo"], base64.b64encode(b"png content").decode())
+        self.assertNotIn("dark_logo", self.calls[-1])

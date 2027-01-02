@@ -40,7 +40,7 @@ If installation stops partway through, resolve the reported failure and rerun th
 
 ## Start receiving mail
 
-1. Visit **https://mail.example.org/admin** and use the administrator password. The primary domain is already present. Add secondary domains under **Domains**. Every domain uses the same mail host and certificate.
+1. Visit **https://mail.example.org/admin** and use the administrator password. The primary domain is already present. Add secondary domains under **Domains**. Every domain uses the same mail host and certificate. Use **Customization** to set the service name and upload light/dark logos and a favicon; Roundcube displays the chosen name followed by “Webmail”.
 2. In **Mailboxes**, create a mailbox with a strong password. Add `postmaster` and `abuse` aliases for each domain pointing to a monitored mailbox. Login names are full email addresses. Aliases only deliver to existing local mailboxes.
 3. Select a domain in **Domains** for the exact DNS names and values. Publish the records at your DNS provider. Enter names relative to the zone if your provider appends the domain automatically.
 4. Open **DNS Health**, confirm the server IPs and choose **Recheck DNS** next to the domain. Allow for DNS caching. Check authentication results on messages received at another provider before enforcing a strict DMARC policy.

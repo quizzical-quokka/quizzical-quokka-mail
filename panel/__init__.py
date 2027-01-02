@@ -1,5 +1,6 @@
 """Quizzical Quokka Mail administration, available only through Apache."""
 
+import base64
 import json
 import secrets
 import socket
@@ -35,6 +36,7 @@ NAV = {
     "guard": ("Fail2Ban", "shield"),
     "admin-ip-restriction": ("Admin IP restriction", "lock"),
     "webmail-ip-restriction": ("Webmail IP restriction", "lock"),
+    "customization": ("Customization", "user"),
 }
 TARGETS = {
     "dns_check": "dns",
@@ -55,7 +57,10 @@ TARGETS = {
     "guard": "guard",
     "admin_ip_restriction": "admin-ip-restriction",
     "webmail_ip_restriction": "webmail-ip-restriction",
+    "customization": "customization",
 }
+MAX_IMAGE_SIZE = 2 * 1024 * 1024
+BRAND_IMAGES = ("light_logo", "dark_logo", "favicon")
 
 
 def control(data):
@@ -74,7 +79,7 @@ def create_app(credentials=None, backend=control):
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
     app.config.update(
         SECRET_KEY=credentials["secret"],
-        MAX_CONTENT_LENGTH=8192,
+        MAX_CONTENT_LENGTH=6_500_000,
         SESSION_COOKIE_NAME="quokka_mail_session",
         SESSION_COOKIE_PATH="/admin/",
         SESSION_COOKIE_SECURE=True,
@@ -186,6 +191,18 @@ def create_app(credentials=None, backend=control):
         action = fields.get("action")
         if action not in TARGETS:
             abort(400)
+        if action == "customization":
+            for image in BRAND_IMAGES:
+                upload = request.files.get(image)
+                if upload and upload.filename:
+                    content = upload.stream.read(MAX_IMAGE_SIZE + 1)
+                    if len(content) > MAX_IMAGE_SIZE:
+                        flash("Each image must be 2 MiB or smaller.", "error")
+                        return redirect(url_for("page", section="customization"), 303)
+                    if not content:
+                        flash("Choose a non-empty PNG image.", "error")
+                        return redirect(url_for("page", section="customization"), 303)
+                    fields[image] = base64.b64encode(content).decode("ascii")
         result = call(fields)
         if "error" in result:
             flash(result["error"], "error")

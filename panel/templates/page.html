@@ -40,6 +40,8 @@
  {% include 'addresses.html' %}
  {% elif section == 'dns' %}
  {% include 'dns.html' %}
+ {% elif section == 'customization' %}
+ {% include 'customization.html' %}
  {% elif section in ['admin-ip-restriction','webmail-ip-restriction'] %}
  {% include 'ip-restriction.html' %}
  {% else %}
