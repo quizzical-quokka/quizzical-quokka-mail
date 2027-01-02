@@ -133,6 +133,11 @@ def inspect_archive(archive_path):
                         if stream.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC:
                             sqlite_paths.add(name)
 
+    for name in names:
+        parts = name.split("/")
+        if any("/".join(parts[:index]) in symlinks for index in range(1, len(parts))):
+            raise RuntimeError(f"Archive contains a path beneath a symlink: {name}")
+
     missing = [name for name in REQUIRED_MEMBERS if name not in names]
     if missing:
         raise RuntimeError("Backup is missing required data: " + ", ".join(missing))
@@ -189,6 +194,8 @@ def check_current_install(expected_host):
             "Refusing to overwrite an installation that already has mailboxes or aliases."
         )
     mail_root = Path("/var/vmail")
+    if mail_root.is_symlink():
+        raise RuntimeError("Refusing a symlinked /var/vmail; mount mailbox storage as a real directory.")
     if not mail_root.is_dir() or any(mail_root.iterdir()):
         raise RuntimeError(
             "Refusing to overwrite non-empty /var/vmail; restore only onto a fresh installation."
