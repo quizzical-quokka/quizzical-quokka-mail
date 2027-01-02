@@ -18,7 +18,6 @@ STATE = ROOT / "state.json"
 STATUS = ROOT / "backup-status.json"
 LOCK = ROOT / "control.lock"
 ROUND_CUBE = Path("/var/lib/roundcube")
-ROUND_CUBE_DATABASE = Path("/var/lib/dbconfig-common/sqlite3/roundcube/roundcube")
 SOURCES = (
     Path("/etc/apache2"),
     Path("/etc/dovecot"),
@@ -42,7 +41,6 @@ SOURCES = (
     Path("/var/lib/maildesk/private/state.json"),
     Path("/var/lib/spamassassin"),
     ROUND_CUBE,
-    ROUND_CUBE_DATABASE,
     Path("/var/vmail"),
 )
 REQUIRED_SOURCES = (
@@ -75,13 +73,39 @@ def write_status(status):
         Path(name).unlink(missing_ok=True)
 
 
-def sqlite_snapshots(work):
+def roundcube_database_path():
+    result = subprocess.run(
+        [
+            "runuser",
+            "-u",
+            "www-data",
+            "--",
+            "php",
+            "-r",
+            'require "/etc/roundcube/config.inc.php"; echo $basepath, "/", $dbname, PHP_EOL;',
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        timeout=10,
+        check=False,
+    )
+    output = result.stdout.decode("utf-8").strip()
+    if result.returncode or len(output.splitlines()) != 1:
+        raise RuntimeError("Could not determine the configured Roundcube database path.")
+    database = Path(output)
+    if not database.is_absolute():
+        raise RuntimeError("The configured Roundcube database path must be absolute.")
+    return database
+
+
+def sqlite_snapshots(work, configured_database):
     snapshots = {}
     if not ROUND_CUBE.is_dir():
         raise RuntimeError("The Roundcube data directory is missing.")
     paths = list(ROUND_CUBE.rglob("*"))
-    if ROUND_CUBE_DATABASE.exists():
-        paths.append(ROUND_CUBE_DATABASE)
+    if configured_database not in paths:
+        paths.append(configured_database)
     for path in paths:
         if path.is_symlink() or not path.is_file():
             continue
@@ -171,9 +195,13 @@ def add_tree(archive, path, snapshots, state):
 
 
 def create_tar_stream(stream, work, state):
-    snapshots = sqlite_snapshots(work)
+    database = roundcube_database_path()
+    snapshots = sqlite_snapshots(work, database)
+    sources = SOURCES
+    if ROUND_CUBE not in database.parents:
+        sources = (*SOURCES, database)
     with tarfile.open(fileobj=stream, mode="w|gz", compresslevel=6) as archive:
-        for path in SOURCES:
+        for path in sources:
             add_tree(archive, path, snapshots, state)
 
 

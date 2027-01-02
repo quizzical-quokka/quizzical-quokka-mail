@@ -12,6 +12,21 @@ import backup
 
 
 class Backup(unittest.TestCase):
+    def test_roundcube_database_path_comes_from_php_config_as_www_data(self):
+        configured_path = "/var/lib/dbconfig-common/sqlite3/roundcube/roundcube"
+        with patch.object(
+            backup.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(
+                ["runuser"], 0, stdout=(configured_path + "\n").encode()
+            ),
+        ) as run:
+            self.assertEqual(
+                backup.roundcube_database_path(),
+                Path(configured_path),
+            )
+        self.assertEqual(run.call_args.args[0][:4], ["runuser", "-u", "www-data", "--"])
+
     def test_sftp_upload_uses_password_auth_without_exposing_password_in_command(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
@@ -90,8 +105,8 @@ class Backup(unittest.TestCase):
             with (
                 patch.object(backup, "STATE", state),
                 patch.object(backup, "ROUND_CUBE", roundcube),
-                patch.object(backup, "ROUND_CUBE_DATABASE", database),
-                patch.object(backup, "SOURCES", (state, config, roundcube, database)),
+                patch.object(backup, "SOURCES", (state, config, roundcube)),
+                patch.object(backup, "roundcube_database_path", return_value=database),
             ):
                 backup.encrypt_backup(
                     {"encryption_passphrase": "test-only-backup-passphrase"},
