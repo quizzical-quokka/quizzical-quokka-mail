@@ -63,6 +63,7 @@ class Backup(unittest.TestCase):
                     )
                 self.assertEqual(command[0], "sftp")
                 self.assertIn("-oBatchMode=no", command)
+                self.assertLess(command.index("-oBatchMode=no"), command.index("-b"))
                 self.assertIn("-oPreferredAuthentications=password", command)
                 self.assertIn("-oPubkeyAuthentication=no", command)
                 self.assertNotIn("sftp_password_value", " ".join(command))

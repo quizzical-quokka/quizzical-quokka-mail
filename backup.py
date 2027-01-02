@@ -332,15 +332,23 @@ def sftp_upload(config, encrypted_file, filename, work):
         "sftp",
         "-F",
         "/dev/null",
-        "-b",
-        "-",
-        "-P",
-        str(port),
-        "-oIdentityAgent=none",
-        "-oStrictHostKeyChecking=yes",
-        f"-oUserKnownHostsFile={known_hosts}",
-        "-oConnectTimeout=20",
     ]
+    if config.get("sftp_auth_method", "key") == "password":
+        # sftp -b adds its own -obatchmode yes for the ssh subprocess.
+        # OpenSSH uses the first value, so this override must precede -b.
+        command.append("-oBatchMode=no")
+    command.extend(
+        [
+            "-b",
+            "-",
+            "-P",
+            str(port),
+            "-oIdentityAgent=none",
+            "-oStrictHostKeyChecking=yes",
+            f"-oUserKnownHostsFile={known_hosts}",
+            "-oConnectTimeout=20",
+        ]
+    )
     env = None
     if config.get("sftp_auth_method", "key") == "password":
         password_file = work / "sftp_password"
@@ -351,7 +359,6 @@ def sftp_upload(config, encrypted_file, filename, work):
         os.chmod(askpass, 0o700)
         command.extend(
             [
-                "-oBatchMode=no",
                 "-oPreferredAuthentications=password",
                 "-oPasswordAuthentication=yes",
                 "-oPubkeyAuthentication=no",
