@@ -20,7 +20,7 @@ install -d -m 0755 /var/lib/maildesk /opt/maildesk /opt/maildesk/panel{,/templat
 install -d -m 0700 /var/lib/maildesk/private
 install -d -g maildesk -m 0750 /etc/maildesk
 install -d -g opendkim -m 0750 /etc/opendkim /etc/opendkim/keys
-install -m 0644 control.py dnshealth.py spfcheck.py backup.py /opt/maildesk/
+install -m 0644 control.py dnshealth.py spfcheck.py backup.py restore.py /opt/maildesk/
 install -m 0644 panel/__init__.py /opt/maildesk/panel/
 install -m 0644 panel/templates/*.html /opt/maildesk/panel/templates/
 install -m 0644 panel/static/* /opt/maildesk/panel/static/

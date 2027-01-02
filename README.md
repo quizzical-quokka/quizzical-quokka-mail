@@ -98,9 +98,30 @@ This checks the login pages, TLS, authentication policy, authenticated delivery 
 | Fail2Ban | Set retry count, observation window and ban duration for IMAPS, submission, the panel and Roundcube |
 | Backups | Configure encrypted local or SFTP backups and run one manually. A systemd timer starts backups daily at 2:00 am in the server's time zone. |
 
-Backups contain mailbox files, user and service state, mail and web configuration, TLS and DKIM keys, and Roundcube data. The Roundcube SQLite database configured by the `db_dsnw` setting in `/etc/roundcube/config.inc.php` is copied using SQLite's online backup API. Archives are gzip-compressed and encrypted with GnuPG AES-256 before they are written or transferred. Local archives are kept in a root-only directory below `/var/backups`; SFTP supports administrator-provided private-key or password authentication and requires a pinned SHA256 host-key fingerprint. The remote directory must already exist. The encryption passphrase and SFTP credentials are deliberately excluded from the archive. Keep the passphrase separately: restore/decrypt with `gpg --output maildesk.tar.gz --decrypt maildesk-....tar.gz.gpg`.
+Backups contain mailbox files, user and service state, mail and web configuration, TLS and DKIM keys, and Roundcube data. The Roundcube SQLite database configured by the `db_dsnw` setting in `/etc/roundcube/config.inc.php` is copied using SQLite's online backup API. Archives are gzip-compressed and encrypted with GnuPG AES-256 before they are written or transferred. Local archives are kept in a root-only directory below `/var/backups`; SFTP supports administrator-provided private-key or password authentication and requires a pinned SHA256 host-key fingerprint. The remote directory must already exist. The encryption passphrase and SFTP credentials are deliberately excluded from the archive. Keep the passphrase separately; the fresh-server restore utility prompts for it.
 
 The Backups page shows the last run's status. Scheduled and manual runs use the same service; failures are available in `journalctl -u maildesk-backup.service`. For SFTP, obtain the host-key fingerprint through a trusted channel and configure remote storage retention at the SFTP destination.
+
+## Restore to a fresh server
+
+A restore is intended for a **fresh Debian 13 installation using the same mail hostname and primary domain** as the backup. It is not an in-place rollback or a merge into an existing mail server.
+
+1. Provision the new server, point the mail hostname's A/AAAA records to its new public IP, configure PTR and firewall rules, and allow HTTP-01 certificate validation on port 80.
+2. Clone the repository and run the normal installer with the same primary domain and ACME contact address. The installer obtains a new certificate for the new host.
+3. Copy the encrypted `.tar.gz.gpg` archive onto the new server, for example under `/root/`.
+4. Run the restore utility:
+
+   ```sh
+   sudo /usr/bin/python3 -I /opt/maildesk/restore.py /root/maildesk-backup.tar.gz.gpg
+   ```
+
+   Enter the backup encryption passphrase when prompted, inspect the archive summary, and type `RESTORE` to confirm. The utility checks the archive and hostname, refuses a target with existing mailboxes, restores mailbox and application data, fixes service-account ownership, regenerates derived configuration, validates services and restarts them.
+
+The utility restores mailboxes, Roundcube and its SQLite database, mail configuration, DKIM private keys, application state and the existing administrator credential. It deliberately keeps the new server's TLS certificate, Apache vhost, Roundcube integration configuration and systemd units. It does not restore Debian packages, network/SSH identity, DNS records, or the backup destination credentials and encryption passphrase.
+
+After restoration, update **Server IPs** in the admin panel (clear the field for automatic detection, or enter the new public IPs), check any restored admin/webmail IP restrictions, verify DNS and external mail delivery, and re-enter the backup destination and encryption passphrase under **Backups**. The restored DKIM keys and hosted domains are retained, so keep their existing DNS records unless you intentionally rotate them. Use the original administrator password; the password chosen during the fresh install is replaced by the restored administrator credential.
+
+The restore utility is installed by `install.sh` and refreshed by `update.sh`. It requires an interactive terminal and root privileges. If validation fails after services have been stopped, leave them stopped until the reported configuration problem is corrected.
 
 **Data retention.** Disabling a mailbox blocks new authentication and delivery. Existing mail remains on disk. Remove dependent aliases first. Quizzical Quokka Mail deliberately provides no mailbox purge button. Domains with mailboxes cannot be deleted. Retired DKIM files remain on disk for the administrator to archive securely. When rotating, keep the previous public TXT record for at least seven days after activation for delayed mail.
 
