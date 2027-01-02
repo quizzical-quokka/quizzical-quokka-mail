@@ -17,6 +17,6 @@ ProtectHome=yes
 ProtectControlGroups=yes
 ProtectKernelModules=yes
 ProtectKernelTunables=yes
-ReadWritePaths=/var/backups /var/tmp /var/lib/maildesk/private
+ReadWritePaths=/var/backups /var/tmp /var/lib/maildesk/private /var/lib/dbconfig-common/sqlite3/roundcube
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 TimeoutStartSec=infinity
