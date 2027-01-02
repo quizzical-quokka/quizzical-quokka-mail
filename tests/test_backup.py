@@ -12,6 +12,47 @@ import backup
 
 
 class Backup(unittest.TestCase):
+    def test_sftp_upload_uses_password_auth_without_exposing_password_in_command(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            host_key = b"backup.example.org ssh-ed25519 AAAATESTKEY\n"
+
+            def run(command, **kwargs):
+                if command[0] == "ssh-keyscan":
+                    return subprocess.CompletedProcess(command, 0, stdout=host_key)
+                if command[0] == "ssh-keygen":
+                    return subprocess.CompletedProcess(
+                        command,
+                        0,
+                        stdout=b"256 SHA256:" + b"A" * 43 + b" host (ED25519)\n",
+                    )
+                self.assertEqual(command[0], "sftp")
+                self.assertIn("-oBatchMode=no", command)
+                self.assertIn("-oPreferredAuthentications=password", command)
+                self.assertIn("-oPubkeyAuthentication=no", command)
+                self.assertNotIn("sftp_password_value", " ".join(command))
+                self.assertEqual(kwargs["env"]["SSH_ASKPASS_REQUIRE"], "force")
+                password_file = Path(kwargs["env"]["SFTP_PASSWORD_FILE"])
+                self.assertEqual(password_file.read_text(), "sftp_password_value\n")
+                self.assertEqual(password_file.stat().st_mode & 0o777, 0o600)
+                return subprocess.CompletedProcess(command, 0)
+
+            with patch.object(backup.subprocess, "run", side_effect=run):
+                backup.sftp_upload(
+                    {
+                        "sftp_host": "backup.example.org",
+                        "sftp_port": 22,
+                        "sftp_user": "maildesk",
+                        "sftp_path": "/backups/mail",
+                        "sftp_fingerprint": "SHA256:" + "A" * 43,
+                        "sftp_auth_method": "password",
+                        "sftp_password": "sftp_password_value",
+                    },
+                    work / "backup.gpg",
+                    "archive.gpg",
+                    work,
+                )
+
     def test_archive_is_compressed_encrypted_and_omits_destination_secrets(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

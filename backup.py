@@ -275,38 +275,68 @@ def sftp_upload(config, encrypted_file, filename, work):
     known_hosts = work / "known_hosts"
     known_hosts.write_text("\n".join(accepted) + "\n")
     os.chmod(known_hosts, 0o600)
-    private_key = work / "sftp_key"
-    private_key.write_text(config["sftp_private_key"] + "\n")
-    os.chmod(private_key, 0o600)
     remote = f"{config['sftp_path'].rstrip('/')}/{filename}"
     partial = f"{config['sftp_path'].rstrip('/')}/.{filename}.partial"
     batch = f'put "{encrypted_file}" "{partial}"\nrename "{partial}" "{remote}"\n'
+    command = [
+        "sftp",
+        "-F",
+        "/dev/null",
+        "-b",
+        "-",
+        "-P",
+        str(port),
+        "-oIdentityAgent=none",
+        "-oStrictHostKeyChecking=yes",
+        f"-oUserKnownHostsFile={known_hosts}",
+        "-oConnectTimeout=20",
+    ]
+    env = None
+    if config.get("sftp_auth_method", "key") == "password":
+        password_file = work / "sftp_password"
+        password_file.write_text(config["sftp_password"] + "\n")
+        os.chmod(password_file, 0o600)
+        askpass = work / "sftp_askpass"
+        askpass.write_text('#!/bin/sh\nexec /bin/cat "$SFTP_PASSWORD_FILE"\n')
+        os.chmod(askpass, 0o700)
+        command.extend(
+            [
+                "-oBatchMode=no",
+                "-oPreferredAuthentications=password",
+                "-oPasswordAuthentication=yes",
+                "-oPubkeyAuthentication=no",
+                "-oNumberOfPasswordPrompts=1",
+            ]
+        )
+        env = os.environ.copy()
+        env.update(
+            SSH_ASKPASS=str(askpass),
+            SSH_ASKPASS_REQUIRE="force",
+            SFTP_PASSWORD_FILE=str(password_file),
+        )
+    else:
+        private_key = work / "sftp_key"
+        private_key.write_text(config["sftp_private_key"] + "\n")
+        os.chmod(private_key, 0o600)
+        command.extend(
+            [
+                "-oBatchMode=yes",
+                "-i",
+                str(private_key),
+                "-oPreferredAuthentications=publickey",
+                "-oPasswordAuthentication=no",
+                "-oIdentitiesOnly=yes",
+            ]
+        )
+    command.append(f"{config['sftp_user']}@{host}")
     transfer = subprocess.run(
-        [
-            "sftp",
-            "-F",
-            "/dev/null",
-            "-b",
-            "-",
-            "-P",
-            str(port),
-            "-i",
-            str(private_key),
-            "-oBatchMode=yes",
-            "-oPreferredAuthentications=publickey",
-            "-oPasswordAuthentication=no",
-            "-oIdentityAgent=none",
-            "-oIdentitiesOnly=yes",
-            "-oStrictHostKeyChecking=yes",
-            f"-oUserKnownHostsFile={known_hosts}",
-            "-oConnectTimeout=20",
-            f"{config['sftp_user']}@{host}",
-        ],
+        command,
         input=batch.encode(),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         timeout=24 * 60 * 60,
         check=False,
+        env=env,
     )
     if transfer.returncode:
         raise RuntimeError("SFTP transfer failed. Check the saved destination and server logs.")
