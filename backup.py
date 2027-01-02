@@ -383,13 +383,21 @@ def sftp_upload(config, encrypted_file, filename, work):
         command,
         input=batch.encode(),
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
         timeout=24 * 60 * 60,
         check=False,
         env=env,
     )
     if transfer.returncode:
-        raise RuntimeError("SFTP transfer failed. Check the saved destination and server logs.")
+        detail = (transfer.stderr or b"").decode("utf-8", "replace")
+        detail = " ".join("".join(
+            character if character.isprintable() else " " for character in detail
+        ).split())[-180:]
+        if detail:
+            raise RuntimeError(f"SFTP transfer failed: {detail}")
+        raise RuntimeError(
+            f"SFTP transfer failed with exit status {transfer.returncode}."
+        )
 
 
 def run_backup():

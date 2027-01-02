@@ -88,6 +88,38 @@ class Backup(unittest.TestCase):
                     work,
                 )
 
+    def test_sftp_upload_reports_remote_transfer_error(self):
+        host_key = b"backup.example.org ssh-ed25519 AAAATESTKEY\n"
+        fingerprint = b"256 SHA256:" + b"A" * 43 + b" host (ED25519)\n"
+
+        def run(command, **kwargs):
+            if command[0] == "ssh-keyscan":
+                return subprocess.CompletedProcess(command, 0, stdout=host_key)
+            if command[0] == "ssh-keygen":
+                return subprocess.CompletedProcess(command, 0, stdout=fingerprint)
+            self.assertEqual(command[0], "sftp")
+            self.assertEqual(kwargs["stderr"], subprocess.PIPE)
+            return subprocess.CompletedProcess(
+                command, 1, stderr=b"Permission denied\n"
+            )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            encrypted = work / "backup.gpg"
+            encrypted.write_bytes(b"encrypted test data")
+            config = {
+                "sftp_host": "backup.example.org",
+                "sftp_port": 22,
+                "sftp_user": "maildesk",
+                "sftp_path": "/backups/mail",
+                "sftp_fingerprint": "SHA256:" + "A" * 43,
+                "sftp_auth_method": "password",
+                "sftp_password": "test-password",
+            }
+            with patch.object(backup.subprocess, "run", side_effect=run):
+                with self.assertRaisesRegex(RuntimeError, "SFTP transfer failed: Permission denied"):
+                    backup.sftp_upload(config, encrypted, "backup.tar.gz.gpg", work)
+
     def test_archive_is_compressed_encrypted_and_omits_destination_secrets(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
