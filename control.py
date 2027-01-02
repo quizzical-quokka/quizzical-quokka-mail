@@ -24,6 +24,7 @@ import dns.resolver
 
 ROOT = Path("/var/lib/maildesk/private")
 STATE = ROOT / "state.json"
+BACKUP_STATUS = ROOT / "backup-status.json"
 KEYS = Path("/etc/opendkim/keys")
 ADMIN_IP_RESTRICTION = Path("/etc/apache2/maildesk-admin-ip-restriction.conf")
 WEBMAIL_IP_RESTRICTION = Path("/etc/apache2/maildesk-webmail-ip-restriction.conf")
@@ -223,6 +224,101 @@ def ip_networks(value):
     return sorted(networks)
 
 
+def backup_settings(fields, current):
+    local_path = fields.get("local_path", "").strip()
+    require(
+        re.fullmatch(r"/var/backups(?:/[A-Za-z0-9._-]+)+", local_path)
+        and all(part not in (".", "..") for part in Path(local_path).parts),
+        "Choose a local directory below /var/backups.",
+    )
+    passphrase = fields.get("passphrase", "")
+    if passphrase:
+        require(
+            16 <= len(passphrase) <= 128 and passphrase.isprintable(),
+            "Use 16 to 128 printable characters for the encryption passphrase.",
+        )
+    else:
+        passphrase = current.get("encryption_passphrase", "")
+    require(
+        16 <= len(passphrase) <= 128 and passphrase.isprintable(),
+        "Enter an encryption passphrase of 16 to 128 printable characters.",
+    )
+    storage = fields.get("storage", "")
+    require(storage in ("local", "sftp"), "Choose local or SFTP storage.")
+    settings = {
+        "storage": storage,
+        "local_path": local_path,
+        "encryption_passphrase": passphrase,
+    }
+    if storage == "sftp":
+        host = fields.get("sftp_host", "").strip()
+        try:
+            ip_address(host)
+        except ValueError:
+            host = domain_name(host.lower())
+        port = number(fields, "sftp_port", 1, 65535)
+        username = fields.get("sftp_user", "").strip()
+        path = fields.get("sftp_path", "").strip()
+        fingerprint = fields.get("sftp_fingerprint", "").strip()
+        require(
+            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", username) is not None,
+            "Enter a valid SFTP username.",
+        )
+        require(
+            len(path) <= 1024
+            and path.startswith("/")
+            and all(part not in ("", ".", "..") for part in path.split("/")[1:]),
+            "Enter an absolute SFTP directory without empty, dot or parent path components.",
+        )
+        require(
+            re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", fingerprint) is not None,
+            "Enter the SFTP server's SHA256 host-key fingerprint.",
+        )
+        private_key = fields.get("sftp_private_key", "").strip()
+        if not private_key:
+            private_key = current.get("sftp_private_key", "")
+        else:
+            require(len(private_key) <= 16384, "The SFTP private key must be 16 KiB or smaller.")
+            fd, name = tempfile.mkstemp()
+            try:
+                with os.fdopen(fd, "w") as key_file:
+                    key_file.write(private_key + "\n")
+                    key_file.flush()
+                    os.fchmod(key_file.fileno(), 0o600)
+                try:
+                    subprocess.run(
+                        ["ssh-keygen", "-y", "-P", "", "-f", name],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5,
+                        check=True,
+                    )
+                except (subprocess.SubprocessError, OSError) as exc:
+                    raise Invalid("Enter a valid, unencrypted OpenSSH private key.") from exc
+            finally:
+                Path(name).unlink(missing_ok=True)
+        require(private_key, "Enter an unencrypted OpenSSH private key for SFTP.")
+        settings.update(
+            sftp_host=host,
+            sftp_port=port,
+            sftp_user=username,
+            sftp_path=path,
+            sftp_fingerprint=fingerprint,
+            sftp_private_key=private_key,
+        )
+    else:
+        settings.update(
+            sftp_host=current.get("sftp_host", ""),
+            sftp_port=current.get("sftp_port", 22),
+            sftp_user=current.get("sftp_user", ""),
+            sftp_path=current.get("sftp_path", ""),
+            sftp_fingerprint=current.get("sftp_fingerprint", ""),
+            sftp_private_key=current.get("sftp_private_key", ""),
+        )
+    return settings
+
+
 def brand_uploads(fields):
     uploads = {}
     for key in BRAND_IMAGES:
@@ -321,6 +417,9 @@ def change(state, fields):
     """Validate against current authoritative state, then update a private copy."""
     action = fields.get("action")
     domains, boxes, aliases = state["domains"], state["mailboxes"], state["aliases"]
+    if action == "backup_config":
+        state["backups"] = backup_settings(fields, state.get("backups", {}))
+        return None, "Saved backup settings"
     if action == "dns_ips":
         inputs = fields.get("ips", "").replace(",", " ").split()
         values = [public_ip(ip) for ip in inputs]
@@ -654,6 +753,18 @@ def public(state):
         },
     )
     data["mailboxes"] = {addr: box["enabled"] for addr, box in state["mailboxes"].items()}
+    backup = state.get("backups", {})
+    data["backups"] = {
+        "storage": backup.get("storage", "local"),
+        "local_path": backup.get("local_path", "/var/backups/maildesk"),
+        "sftp_host": backup.get("sftp_host", ""),
+        "sftp_port": backup.get("sftp_port", 22),
+        "sftp_user": backup.get("sftp_user", ""),
+        "sftp_path": backup.get("sftp_path", ""),
+        "sftp_fingerprint": backup.get("sftp_fingerprint", ""),
+        "passphrase_set": bool(backup.get("encryption_passphrase")),
+        "sftp_key_set": bool(backup.get("sftp_private_key")),
+    }
     return data
 
 
@@ -665,6 +776,21 @@ def handle(fields):
     old = json.loads(STATE.read_text())
     if fields.get("action") == "status":
         result = public(old)
+        if fields.get("section") == "backups":
+            try:
+                result["backup_status"] = json.loads(BACKUP_STATUS.read_text())
+            except FileNotFoundError:
+                result["backup_status"] = {}
+            result["backup_running"] = (
+                subprocess.run(
+                    ["systemctl", "is-active", "--quiet", "maildesk-backup.service"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                ).returncode
+                == 0
+            )
         if fields.get("section") == "dns":
             result["ips"] = server_ips(old)
             result["manual_ips"] = old.get("server_ips", [])
@@ -675,6 +801,21 @@ def handle(fields):
             for i, label in enumerate(SERVICES.values())
         }
         return result
+    if fields.get("action") == "backup_now":
+        require(
+            old.get("backups", {}).get("encryption_passphrase"),
+            "Save backup settings before starting a backup.",
+        )
+        active = subprocess.run(
+            ["systemctl", "is-active", "--quiet", "maildesk-backup.service"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        require(active.returncode != 0, "A backup is already running.")
+        run("systemctl", "start", "--no-block", "maildesk-backup.service")
+        return {"message": "Backup started. Refresh this page to check its status."}
     state = copy.deepcopy(old)
     uploads = brand_uploads(fields) if fields.get("action") == "customization" else None
     kind, event = change(state, fields)

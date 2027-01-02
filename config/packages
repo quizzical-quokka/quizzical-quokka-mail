@@ -34,3 +34,4 @@ python3-dnspython
 gnupg
 iproute2
 python3-spf
+openssh-client

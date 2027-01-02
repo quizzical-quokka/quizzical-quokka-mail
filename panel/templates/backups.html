@@ -1,0 +1,54 @@
+{% set backup = data.backups %}
+{% set status = data.get('backup_status', {}) %}
+<div class="stack settings">
+ <section class="card">
+  <div class="cardhead"><h2>Backup status</h2>{{ icon('server') }}</div>
+  <div class="body">
+   <p>Backups run every day at 2:00 am server time. Each archive is compressed and encrypted before it is saved.</p>
+   {% if data.get('backup_running', false) %}
+   <p role="status">A backup is running. Refresh this page to check its status.</p>
+   {% elif status.state == 'completed' %}
+   <p role="status">Last backup completed {{ status.completed }}: <code>{{ status.filename }}</code> at {{ status.destination }}.</p>
+   {% elif status.state == 'failed' %}
+   <p role="status" class="notice error">Last backup failed {{ status.completed }}: {{ status.error }}</p>
+   {% elif not backup.passphrase_set %}
+   <p role="status">Save a backup encryption passphrase to enable scheduled and manual backups.</p>
+   {% else %}
+   <p>No completed backup is recorded yet.</p>
+   {% endif %}
+   <p>Archives include mailboxes and account state, server configuration and keys, Roundcube data and a consistent snapshot of its SQLite database. Backup destination credentials are not included. Keep the encryption passphrase somewhere safe; it cannot be recovered from a backup.</p>
+  </div>
+ </section>
+ <section class="card">
+  <div class="cardhead"><h2>Backup settings</h2>{{ icon('lock') }}</div>
+  <form class="body" action="/admin/apply" method="post">
+   {{ token('backup_config') }}
+   <label for="backup-storage">Save backups to</label>
+   <select id="backup-storage" name="storage">
+    <option value="local" {% if backup.storage == 'local' %}selected{% endif %}>This server (local)</option>
+    <option value="sftp" {% if backup.storage == 'sftp' %}selected{% endif %}>SFTP server</option>
+   </select>
+   <label for="backup-path">Local directory</label>
+   <input id="backup-path" name="local_path" type="text" maxlength="255" required value="{{ backup.local_path }}">
+   <small>Local backups are saved in a root-only directory below /var/backups.</small>
+   <h3>SFTP destination</h3>
+   <p>Enter the server host-key fingerprint obtained from a trusted source. The remote directory must already exist and be writable by this account. The private key is stored in the root-owned server state and is never displayed after saving.</p>
+   <label for="sftp-host">Host</label>
+   <input id="sftp-host" name="sftp_host" type="text" maxlength="253" value="{{ backup.sftp_host }}">
+   <label for="sftp-port">Port</label>
+   <input id="sftp-port" name="sftp_port" type="number" min="1" max="65535" value="{{ backup.sftp_port }}">
+   <label for="sftp-user">Username</label>
+   <input id="sftp-user" name="sftp_user" type="text" maxlength="64" autocomplete="off" value="{{ backup.sftp_user }}">
+   <label for="sftp-path">Remote directory</label>
+   <input id="sftp-path" name="sftp_path" type="text" maxlength="1024" placeholder="/backups/mail" value="{{ backup.sftp_path }}">
+   <label for="sftp-fingerprint">SHA256 host-key fingerprint</label>
+   <input id="sftp-fingerprint" name="sftp_fingerprint" type="text" maxlength="50" placeholder="SHA256:..." value="{{ backup.sftp_fingerprint }}">
+   <label for="sftp-key">Unencrypted OpenSSH private key{% if backup.sftp_key_set %} (configured; leave blank to keep){% endif %}</label>
+   <textarea id="sftp-key" name="sftp_private_key" rows="5" maxlength="16384" autocomplete="off" spellcheck="false" {% if backup.storage == 'sftp' and not backup.sftp_key_set %}required{% endif %}></textarea>
+   <label for="backup-passphrase">Encryption passphrase{% if backup.passphrase_set %} (configured; leave blank to keep){% endif %}</label>
+   <input id="backup-passphrase" name="passphrase" type="password" maxlength="128" minlength="16" autocomplete="new-password" {% if not backup.passphrase_set %}required{% endif %}>
+   <small>Use 16 to 128 printable characters. Store this passphrase separately; it is required to decrypt every archive.</small>
+   <div class="buttons"><button class="button primary">Save backup settings</button></div>
+  </form>
+ </section>
+</div>

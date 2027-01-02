@@ -114,6 +114,55 @@ class Backend(unittest.TestCase):
         self.edit("spam", score="6.5")
         self.assertEqual(self.state["spam"], {"score": 6.5, "tag": False})
 
+    def test_backup_settings_and_secret_redaction(self):
+        self.edit(
+            "backup_config",
+            storage="local",
+            local_path="/var/backups/maildesk",
+            passphrase="a-long-backup-passphrase",
+        )
+        settings = self.state["backups"]
+        self.assertEqual(settings["storage"], "local")
+        self.assertEqual(settings["encryption_passphrase"], "a-long-backup-passphrase")
+        visible = control.public(self.state)["backups"]
+        self.assertTrue(visible["passphrase_set"])
+        self.assertNotIn("a-long-backup-passphrase", json.dumps(visible))
+        fields = {
+            "storage": "local",
+            "local_path": "/var/backups/maildesk",
+            "passphrase": "a-long-backup-passphrase",
+        }
+        for path in ["/var/backups/../etc", "/tmp/maildesk", "/var/backups/"]:
+            with self.subTest(path=path), self.assertRaises(control.Invalid):
+                control.backup_settings({**fields, "local_path": path}, {})
+        with self.assertRaises(control.Invalid):
+            control.backup_settings({**fields, "passphrase": "too-short"}, {})
+
+    def test_sftp_backup_settings_require_pinned_safe_destination(self):
+        current = {
+            "encryption_passphrase": "a-long-backup-passphrase",
+            "sftp_private_key": "existing-private-key",
+        }
+        fields = {
+            "storage": "sftp",
+            "local_path": "/var/backups/maildesk",
+            "passphrase": "",
+            "sftp_host": "backup.example.org",
+            "sftp_port": "2222",
+            "sftp_user": "maildesk",
+            "sftp_path": "/backups/mail",
+            "sftp_fingerprint": "SHA256:" + "A" * 43,
+            "sftp_private_key": "",
+        }
+        settings = control.backup_settings(fields, current)
+        self.assertEqual(settings["sftp_port"], 2222)
+        self.assertEqual(settings["sftp_private_key"], current["sftp_private_key"])
+        for path in ["/backups/../other", "relative/path"]:
+            with self.subTest(path=path), self.assertRaises(control.Invalid):
+                control.backup_settings({**fields, "sftp_path": path}, current)
+        with self.assertRaises(control.Invalid):
+            control.backup_settings({**fields, "sftp_fingerprint": "unverified"}, current)
+
     def test_customization_and_uploaded_png_validation(self):
         state = self.state
         control.change(state, {"action": "customization", "name": "Example Mail"})
@@ -336,3 +385,16 @@ class Panel(unittest.TestCase):
         self.assertEqual(self.calls[-1]["name"], "Custom Mail")
         self.assertEqual(self.calls[-1]["light_logo"], base64.b64encode(b"png content").decode())
         self.assertNotIn("dark_logo", self.calls[-1])
+
+    def test_backups_page_and_manual_backup_action(self):
+        self.login()
+        page = self.client.get("/admin/backups")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("2:00 am server time", page.text)
+        self.assertIn('name="sftp_fingerprint"', page.text)
+        token = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+        result = self.client.post(
+            "/admin/apply", data={"csrf": token, "action": "backup_now"}
+        )
+        self.assertEqual(result.status_code, 303)
+        self.assertEqual(self.calls[-1], {"action": "backup_now"})

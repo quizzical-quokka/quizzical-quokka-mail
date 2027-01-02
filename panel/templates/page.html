@@ -28,6 +28,8 @@
    {% elif section == 'mailboxes' and data.domains %}{{ add('mailbox','Add mailbox') }}
    {% elif section == 'aliases' and true in boxes.values() %}{{ add('alias','Add alias') }}
    {% elif section == 'dns' %}<button class="button" data-open="server-ips">{{ icon('server',17) }}Server IPs</button>
+   {% elif section == 'backups' %}
+   <form action="/admin/apply" method="post">{{ token('backup_now') }}<button class="button primary">{{ icon('refresh',17) }}Run backup now</button></form>
    {% endif %}
    </div>
  </div>
@@ -42,6 +44,8 @@
  {% include 'dns.html' %}
  {% elif section == 'customization' %}
  {% include 'customization.html' %}
+ {% elif section == 'backups' %}
+ {% include 'backups.html' %}
  {% elif section in ['admin-ip-restriction','webmail-ip-restriction'] %}
  {% include 'ip-restriction.html' %}
  {% else %}

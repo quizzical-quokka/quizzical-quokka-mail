@@ -20,7 +20,7 @@ install -d -m 0755 /var/lib/maildesk /opt/maildesk /opt/maildesk/panel{,/templat
 install -d -m 0700 /var/lib/maildesk/private
 install -d -g maildesk -m 0750 /etc/maildesk
 install -d -g opendkim -m 0750 /etc/opendkim /etc/opendkim/keys
-install -m 0644 control.py dnshealth.py spfcheck.py /opt/maildesk/
+install -m 0644 control.py dnshealth.py spfcheck.py backup.py /opt/maildesk/
 install -m 0644 panel/__init__.py /opt/maildesk/panel/
 install -m 0644 panel/templates/*.html /opt/maildesk/panel/templates/
 install -m 0644 panel/static/* /opt/maildesk/panel/static/
@@ -36,6 +36,7 @@ chmod 0640 /etc/maildesk/login.json
 bash config/web.sh "$host" "$email"
 bash config/mail.sh "$host"
 install -m 0644 config/maildesk*.socket config/maildesk*.service /etc/systemd/system/
+install -m 0644 config/maildesk-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 if [[ ! -f /var/lib/maildesk/private/state.json ]]; then
     /usr/bin/python3 -I /opt/maildesk/control.py --init "$host" "$domain"
@@ -48,7 +49,7 @@ doveconf -n >/dev/null
 opendkim -n -x /etc/opendkim.conf
 spamassassin --lint
 fail2ban-client -t
-systemctl enable --now maildesk-control.socket maildesk.socket spamassassin-maintenance.timer
+systemctl enable --now maildesk-control.socket maildesk.socket spamassassin-maintenance.timer maildesk-backup.timer
 units=(dovecot spamd spamass-milter opendkim postfix fail2ban)
 systemctl enable "${units[@]}"
 for unit in "${units[@]}" maildesk; do

@@ -37,6 +37,7 @@ NAV = {
     "admin-ip-restriction": ("Admin IP restriction", "lock"),
     "webmail-ip-restriction": ("Webmail IP restriction", "lock"),
     "customization": ("Customization", "user"),
+    "backups": ("Backups", "server"),
 }
 TARGETS = {
     "dns_check": "dns",
@@ -58,6 +59,8 @@ TARGETS = {
     "admin_ip_restriction": "admin-ip-restriction",
     "webmail_ip_restriction": "webmail-ip-restriction",
     "customization": "customization",
+    "backup_config": "backups",
+    "backup_now": "backups",
 }
 MAX_IMAGE_SIZE = 2 * 1024 * 1024
 BRAND_IMAGES = ("light_logo", "dark_logo", "favicon")

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Quizzical Quokka Mail backup
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=maildesk-backup.service
+
+[Install]
+WantedBy=timers.target
