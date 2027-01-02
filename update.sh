@@ -86,6 +86,12 @@ if [[ ${1:-} == --apply ]]; then
     bash "$source_dir/config/mail.sh" "$host"
     install -g www-data -m 0640 "$source_dir/config/web-brand.php" \
         /etc/roundcube/maildesk/brand.php
+    install -m 0644 "$source_dir/panel/static/quokka.png" \
+        /var/lib/roundcube/public_html/brand/logo-light.png
+    install -m 0644 "$source_dir/panel/static/quokka.png" \
+        /var/lib/roundcube/public_html/brand/logo-dark.png
+    install -m 0644 "$source_dir/panel/static/favicon.png" \
+        /var/lib/roundcube/public_html/brand/favicon.png
     sed "s/@HOST@/$host/g" "$source_dir/config/web-roundcube.php.in" \
         > /etc/roundcube/maildesk/config.inc.php
     php -l /etc/roundcube/maildesk/config.inc.php

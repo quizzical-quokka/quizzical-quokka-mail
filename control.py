@@ -4,14 +4,17 @@ import base64
 import copy
 import fcntl
 import grp
+import hashlib
 import json
 import os
 import re
 import secrets
 import subprocess
+import struct
 import sys
 import tempfile
 import time
+import zlib
 from datetime import UTC, datetime
 from ipaddress import ip_address, ip_network
 from pathlib import Path
@@ -24,6 +27,9 @@ STATE = ROOT / "state.json"
 KEYS = Path("/etc/opendkim/keys")
 ADMIN_IP_RESTRICTION = Path("/etc/apache2/maildesk-admin-ip-restriction.conf")
 WEBMAIL_IP_RESTRICTION = Path("/etc/apache2/maildesk-webmail-ip-restriction.conf")
+BRAND_CONFIG = Path("/etc/roundcube/maildesk/brand.json")
+BRAND_ASSETS = Path("/var/lib/roundcube/public_html/brand")
+BRAND_IMAGES = ("light_logo", "dark_logo", "favicon")
 SERVICES = {
     "postfix": "Postfix",
     "dovecot": "Dovecot",
@@ -217,6 +223,100 @@ def ip_networks(value):
     return sorted(networks)
 
 
+def brand_uploads(fields):
+    uploads = {}
+    for key in BRAND_IMAGES:
+        encoded = fields.get(key, "")
+        if not encoded:
+            continue
+        require(len(encoded) <= 4 * 1024 * 1024, "Each image must be 2 MiB or smaller.")
+        try:
+            content = base64.b64decode(encoded, validate=True)
+        except (ValueError, base64.binascii.Error) as exc:
+            raise Invalid("Upload a valid PNG image.") from exc
+        require(len(content) <= 2 * 1024 * 1024, "Each image must be 2 MiB or smaller.")
+        require(valid_png(content), "Upload a valid PNG image no larger than 4096 by 4096 pixels.")
+        digest = hashlib.sha256(content).hexdigest()
+        filename = f"{key}-{digest}.png"
+        uploads[filename] = content
+        fields[key] = filename
+    return uploads
+
+
+def valid_png(content):
+    if not content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return False
+    offset, width, height, depth, image_type = 8, 0, 0, 0, None
+    first, ended, has_palette = True, False, False
+    compressed = bytearray()
+    while offset + 12 <= len(content):
+        length = struct.unpack_from(">I", content, offset)[0]
+        kind = content[offset + 4 : offset + 8]
+        end = offset + 12 + length
+        if end > len(content):
+            return False
+        payload = content[offset + 8 : offset + 8 + length]
+        checksum = struct.unpack_from(">I", content, offset + 8 + length)[0]
+        if zlib.crc32(kind + payload) != checksum:
+            return False
+        if first:
+            if kind != b"IHDR" or length != 13:
+                return False
+            width, height, depth, image_type, compression, filtering, interlace = struct.unpack(
+                ">IIBBBBB", payload
+            )
+            depth_options = {
+                0: (1, 2, 4, 8, 16),
+                2: (8, 16),
+                3: (1, 2, 4, 8),
+                4: (8, 16),
+                6: (8, 16),
+            }
+            if (
+                not 0 < width <= 4096
+                or not 0 < height <= 4096
+                or width * height > 4_194_304
+                or depth not in depth_options.get(image_type, ())
+                or compression != 0
+                or filtering != 0
+                or interlace not in (0, 1)
+            ):
+                return False
+            first = False
+        elif kind == b"IDAT":
+            if image_type == 3 and not has_palette:
+                return False
+            compressed.extend(payload)
+        elif kind == b"PLTE":
+            if compressed or not 3 <= length <= 768 or length % 3:
+                return False
+            has_palette = True
+        elif kind == b"IEND":
+            ended = length == 0 and end == len(content)
+            break
+        elif kind[0] & 0x20 == 0 and kind not in (b"PLTE",):
+            return False
+        offset = end
+    if first or not compressed or not ended:
+        return False
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[image_type]
+    row_size = (width * channels * depth + 7) // 8
+    expected = (row_size + 1) * height
+    max_output = expected + 1 if interlace == 0 else 17_000_001
+    try:
+        decoder = zlib.decompressobj()
+        pixels = decoder.decompress(compressed, max_output)
+    except zlib.error:
+        return False
+    valid_data = (
+        len(pixels) == expected
+        and all(pixels[row * (row_size + 1)] <= 4 for row in range(height))
+        if interlace == 0
+        else len(pixels) <= 17_000_000
+    )
+    return valid_data and decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail
+
+
 def change(state, fields):
     """Validate against current authoritative state, then update a private copy."""
     action = fields.get("action")
@@ -231,6 +331,31 @@ def change(state, fields):
         for entry in domains.values():
             entry.pop("health", None)
         return None, "Updated the server IPs. Recheck DNS for each domain."
+    if action == "customization":
+        name = fields.get("name", "").strip()
+        require(
+            1 <= len(name) <= 80 and name.isprintable(),
+            "Enter a name of 1 to 80 printable characters.",
+        )
+        customization = state.setdefault(
+            "customization",
+            {
+                "name": "Quizzical Quokka Mail",
+                "light_logo": "logo-light.png",
+                "dark_logo": "logo-dark.png",
+                "favicon": "favicon.png",
+            },
+        )
+        customization["name"] = name
+        for key in BRAND_IMAGES:
+            filename = fields.get(key)
+            if filename:
+                require(
+                    re.fullmatch(rf"{key}-[a-f0-9]{{64}}[.]png", filename) is not None,
+                    "Invalid image upload.",
+                )
+                customization[key] = filename
+        return "customization", f"Saved customization for {name}"
     if action == "dns_check":
         domain = domain_name(fields.get("domain", ""))
         require(domain in domains, "Unknown domain.")
@@ -368,7 +493,37 @@ def mail_files(state):
     }
 
 
-def render(state, kind, live=True):
+def render(state, kind, live=True, uploads=None):
+    if kind in ("all", "customization"):
+        for filename, content in (uploads or {}).items():
+            require(
+                re.fullmatch(r"(?:light_logo|dark_logo|favicon)-[a-f0-9]{64}[.]png", filename)
+                is not None,
+                "Invalid image upload.",
+            )
+            atomic(BRAND_ASSETS / filename, content, 0o644)
+        customization = state.get(
+            "customization",
+            {
+                "name": "Quizzical Quokka Mail",
+                "light_logo": "logo-light.png",
+                "dark_logo": "logo-dark.png",
+                "favicon": "favicon.png",
+            },
+        )
+        atomic(
+            BRAND_CONFIG,
+            json.dumps(
+                {
+                    "name": customization["name"],
+                    "light_logo": customization["light_logo"],
+                    "dark_logo": customization["dark_logo"],
+                    "favicon": customization["favicon"],
+                }
+            ),
+            0o640,
+            "www-data",
+        )
     if kind in ("all", "admin_ip_restriction", "webmail_ip_restriction"):
         restrictions = (
             (
@@ -489,6 +644,15 @@ def public(state):
     }
     data["admin_ip_restriction"] = state.get("admin_ip_restriction", [])
     data["webmail_ip_restriction"] = state.get("webmail_ip_restriction", [])
+    data["customization"] = state.get(
+        "customization",
+        {
+            "name": "Quizzical Quokka Mail",
+            "light_logo": "logo-light.png",
+            "dark_logo": "logo-dark.png",
+            "favicon": "favicon.png",
+        },
+    )
     data["mailboxes"] = {addr: box["enabled"] for addr, box in state["mailboxes"].items()}
     return data
 
@@ -512,11 +676,12 @@ def handle(fields):
         }
         return result
     state = copy.deepcopy(old)
+    uploads = brand_uploads(fields) if fields.get("action") == "customization" else None
     kind, event = change(state, fields)
     state["events"] = [[now(), event], *old["events"]][:30]
     try:
         if kind:
-            render(state, kind)
+            render(state, kind, uploads=uploads)
         atomic(STATE, json.dumps(state))
     except Exception:
         if kind:
@@ -556,7 +721,7 @@ def main():
             render(state, "all", live=False)
             return
         try:
-            response = handle(json.loads(sys.stdin.buffer.readline(16384)))
+            response = handle(json.loads(sys.stdin.buffer.readline(9_000_000)))
         except (Invalid, json.JSONDecodeError) as exc:
             response = {"error": str(exc)}
         except Exception:  # noqa: BLE001 - keep the privileged traceback off the HTTP response.

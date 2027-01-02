@@ -13,10 +13,17 @@ test -f "$site" && test -f "$rc/config.inc.php" || {
 
 # Keep public assets separate from admin-only paths and Debian's skin files.
 install -d -m 0755 "$assets"
-install -m 0644 ../panel/static/{quokka,favicon}.png "$assets/"
+install -m 0644 ../panel/static/quokka.png "$assets/logo-light.png"
+install -m 0644 ../panel/static/quokka.png "$assets/logo-dark.png"
+install -m 0644 ../panel/static/favicon.png "$assets/favicon.png"
 install -m 0644 web-empty.html "$assets/empty.html"
 php -l web-brand.php
 install -g www-data -m 0640 web-brand.php "$rc/brand.php"
+if [[ ! -f $rc/brand.json ]]; then
+    printf '%s\n' '{"name":"Quizzical Quokka Mail","light_logo":"logo-light.png","dark_logo":"logo-dark.png","favicon":"favicon.png"}' > "$rc/brand.json"
+fi
+chown root:www-data "$rc/brand.json"
+chmod 0640 "$rc/brand.json"
 
 # On older installations only add the brand include and favicon rule. Preserve
 # any other customizations to the generated configuration.

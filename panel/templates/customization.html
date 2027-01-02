@@ -1,0 +1,22 @@
+<div class="stack settings">
+ <section class="card">
+  <div class="cardhead"><h2>Webmail identity</h2>{{ icon('user') }}</div>
+  <form class="body" action="/admin/apply" method="post" enctype="multipart/form-data">
+   {{ token('customization') }}
+   <p>Set the name and images used by the administration panel and Roundcube. Roundcube displays your name followed by Webmail. Upload PNG images up to 2 MiB each.</p>
+   <label for="custom-name">Name</label>
+   <input id="custom-name" type="text" name="name" maxlength="80" required value="{{ data.customization.name }}">
+   <label for="light-logo">Light-mode logo</label>
+   <img class="brand-preview light-preview" src="/webmail/brand/{{ data.customization.light_logo }}" alt="Current light-mode logo">
+   <input id="light-logo" type="file" name="light_logo" accept="image/png">
+   <label for="dark-logo">Dark-mode logo</label>
+   <img class="brand-preview dark-preview" src="/webmail/brand/{{ data.customization.dark_logo }}" alt="Current dark-mode logo">
+   <input id="dark-logo" type="file" name="dark_logo" accept="image/png">
+   <label for="custom-favicon">Favicon</label>
+   <img class="favicon-preview" src="/webmail/brand/{{ data.customization.favicon }}" alt="Current favicon">
+   <input id="custom-favicon" type="file" name="favicon" accept="image/png">
+   <small>Leave an image field empty to keep its current image.</small>
+   <div class="buttons"><button class="button primary">Save customization</button></div>
+  </form>
+ </section>
+</div>

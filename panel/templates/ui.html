@@ -24,7 +24,7 @@
 } %}
 <svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
 {%- endmacro %}
-{% macro brand() %}<span class="brand"><img src="/admin/static/quokka.png" alt="" width="56" height="56"><span>Quizzical <span>Quokka Mail</span></span></span>{% endmacro %}
+{% macro brand() %}{% set customization = data.customization if data is defined and data.customization is defined else {'name':'Quizzical Quokka Mail','light_logo':'logo-light.png'} %}<span class="brand"><img src="/webmail/brand/{{ customization.light_logo }}" alt="" width="56" height="56"><span>{{ customization.name }}</span></span>{% endmacro %}
 {% macro token(action='') %}
 <input type="hidden" name="csrf" value="{{ session.csrf }}">
 {% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
