@@ -260,10 +260,12 @@ def backup_settings(fields, current):
         username = fields.get("sftp_user", "").strip()
         path = fields.get("sftp_path", "").strip()
         fingerprint = fields.get("sftp_fingerprint", "").strip()
+        auth_method = fields.get("sftp_auth_method", "key")
         require(
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", username) is not None,
             "Enter a valid SFTP username.",
         )
+        require(auth_method in ("key", "password"), "Choose key or password authentication.")
         require(
             len(path) <= 1024
             and path.startswith("/")
@@ -298,14 +300,27 @@ def backup_settings(fields, current):
                     raise Invalid("Enter a valid, unencrypted OpenSSH private key.") from exc
             finally:
                 Path(name).unlink(missing_ok=True)
-        require(private_key, "Enter an unencrypted OpenSSH private key for SFTP.")
+        password = fields.get("sftp_password", "")
+        if password:
+            require(
+                len(password) <= 1024 and password.isprintable(),
+                "Enter a printable SFTP password of up to 1024 characters.",
+            )
+        else:
+            password = current.get("sftp_password", "")
+        if auth_method == "key":
+            require(private_key, "Enter an unencrypted OpenSSH private key for SFTP.")
+        else:
+            require(password, "Enter an SFTP password.")
         settings.update(
             sftp_host=host,
             sftp_port=port,
             sftp_user=username,
             sftp_path=path,
             sftp_fingerprint=fingerprint,
+            sftp_auth_method=auth_method,
             sftp_private_key=private_key,
+            sftp_password=password,
         )
     else:
         settings.update(
@@ -314,7 +329,9 @@ def backup_settings(fields, current):
             sftp_user=current.get("sftp_user", ""),
             sftp_path=current.get("sftp_path", ""),
             sftp_fingerprint=current.get("sftp_fingerprint", ""),
+            sftp_auth_method=current.get("sftp_auth_method", "key"),
             sftp_private_key=current.get("sftp_private_key", ""),
+            sftp_password=current.get("sftp_password", ""),
         )
     return settings
 
@@ -762,8 +779,10 @@ def public(state):
         "sftp_user": backup.get("sftp_user", ""),
         "sftp_path": backup.get("sftp_path", ""),
         "sftp_fingerprint": backup.get("sftp_fingerprint", ""),
+        "sftp_auth_method": backup.get("sftp_auth_method", "key"),
         "passphrase_set": bool(backup.get("encryption_passphrase")),
         "sftp_key_set": bool(backup.get("sftp_private_key")),
+        "sftp_password_set": bool(backup.get("sftp_password")),
     }
     return data
 

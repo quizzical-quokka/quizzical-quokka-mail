@@ -32,7 +32,7 @@
    <input id="backup-path" name="local_path" type="text" maxlength="255" required value="{{ backup.local_path }}">
    <small>Local backups are saved in a root-only directory below /var/backups.</small>
    <h3>SFTP destination</h3>
-   <p>Enter the server host-key fingerprint obtained from a trusted source. The remote directory must already exist and be writable by this account. The private key is stored in the root-owned server state and is never displayed after saving.</p>
+   <p>Enter the server host-key fingerprint obtained from a trusted source. The remote directory must already exist and be writable by this account. Choose key or password authentication; the credential is stored in root-owned server state and never displayed after saving.</p>
    <label for="sftp-host">Host</label>
    <input id="sftp-host" name="sftp_host" type="text" maxlength="253" value="{{ backup.sftp_host }}">
    <label for="sftp-port">Port</label>
@@ -43,8 +43,15 @@
    <input id="sftp-path" name="sftp_path" type="text" maxlength="1024" placeholder="/backups/mail" value="{{ backup.sftp_path }}">
    <label for="sftp-fingerprint">SHA256 host-key fingerprint</label>
    <input id="sftp-fingerprint" name="sftp_fingerprint" type="text" maxlength="50" placeholder="SHA256:..." value="{{ backup.sftp_fingerprint }}">
+   <label for="sftp-auth-method">Authentication method</label>
+   <select id="sftp-auth-method" name="sftp_auth_method">
+    <option value="key" {% if backup.sftp_auth_method == 'key' %}selected{% endif %}>Private key</option>
+    <option value="password" {% if backup.sftp_auth_method == 'password' %}selected{% endif %}>Password</option>
+   </select>
    <label for="sftp-key">Unencrypted OpenSSH private key{% if backup.sftp_key_set %} (configured; leave blank to keep){% endif %}</label>
-   <textarea id="sftp-key" name="sftp_private_key" rows="5" maxlength="16384" autocomplete="off" spellcheck="false" {% if backup.storage == 'sftp' and not backup.sftp_key_set %}required{% endif %}></textarea>
+   <textarea id="sftp-key" name="sftp_private_key" rows="5" maxlength="16384" autocomplete="off" spellcheck="false"></textarea>
+   <label for="sftp-password">SFTP password{% if backup.sftp_password_set %} (configured; leave blank to keep){% endif %}</label>
+   <input id="sftp-password" name="sftp_password" type="password" maxlength="1024" autocomplete="new-password">
    <label for="backup-passphrase">Encryption passphrase{% if backup.passphrase_set %} (configured; leave blank to keep){% endif %}</label>
    <input id="backup-passphrase" name="passphrase" type="password" maxlength="128" minlength="16" autocomplete="new-password" {% if not backup.passphrase_set %}required{% endif %}>
    <small>Use 16 to 128 printable characters. Store this passphrase separately; it is required to decrypt every archive.</small>

@@ -157,6 +157,31 @@ class Backend(unittest.TestCase):
         settings = control.backup_settings(fields, current)
         self.assertEqual(settings["sftp_port"], 2222)
         self.assertEqual(settings["sftp_private_key"], current["sftp_private_key"])
+        password_settings = control.backup_settings(
+            {**fields, "sftp_auth_method": "password", "sftp_password": "secret-password"},
+            current,
+        )
+        self.assertEqual(password_settings["sftp_auth_method"], "password")
+        self.assertEqual(password_settings["sftp_password"], "secret-password")
+        self.assertEqual(password_settings["sftp_private_key"], current["sftp_private_key"])
+        self.assertNotIn(
+            "secret-password",
+            json.dumps(
+                control.public({**self.state, "backups": password_settings})["backups"]
+            ),
+        )
+        self.assertEqual(
+            control.backup_settings(
+                {**fields, "sftp_auth_method": "password", "sftp_password": ""},
+                {**current, "sftp_password": "saved-password"},
+            )["sftp_password"],
+            "saved-password",
+        )
+        with self.assertRaises(control.Invalid):
+            control.backup_settings(
+                {**fields, "sftp_auth_method": "password", "sftp_private_key": ""},
+                {},
+            )
         for path in ["/backups/../other", "relative/path"]:
             with self.subTest(path=path), self.assertRaises(control.Invalid):
                 control.backup_settings({**fields, "sftp_path": path}, current)
