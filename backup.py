@@ -76,11 +76,7 @@ def write_status(status):
 def roundcube_database_path():
     result = subprocess.run(
         [
-            "runuser",
-            "-u",
-            "www-data",
-            "--",
-            "php",
+            "/usr/bin/php",
             "-r",
             "require '/etc/roundcube/config.inc.php'; "
             "$dsn = $config['db_dsnw'] ?? null; "
