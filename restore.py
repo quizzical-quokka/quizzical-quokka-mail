@@ -39,6 +39,7 @@ RESTORE_PREFIXES = (
 PRESERVE_PREFIXES = (
     "etc/apache2",
     "etc/letsencrypt",
+    "etc/roundcube/maildesk",
     "etc/systemd/system",
 )
 REQUIRED_MEMBERS = (
@@ -501,7 +502,7 @@ def restore(archive_path):
                 "\nThis will restore mailboxes, Roundcube data, mail configuration, "
                 "DKIM keys and application state."
             )
-            print("The fresh server's TLS certificates, Apache configuration and systemd units will be kept.")
+            print("The fresh server's TLS certificates, Apache and Roundcube integration configuration, and systemd units will be kept.")
             if state.get("server_ips"):
                 print("WARNING: the backup contains manually configured server IPs; update them after restore.")
             if state.get("admin_ip_restriction") or state.get("webmail_ip_restriction"):
