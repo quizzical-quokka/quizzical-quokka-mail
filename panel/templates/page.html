@@ -10,7 +10,7 @@
  <a href="/admin/" class="logo">{{ brand() }}</a>
  <nav>
   {% for slug,(name,symbol) in nav.items() %}
-   {% if slug in ['overview','dns'] %}<div class="caption">{{ 'Mail server' if slug == 'overview' else 'Security' }}</div>{% endif %}
+   {% if slug in ['overview','dns','security','customization'] %}<div class="caption">{{ {'overview':'Mail server','dns':'Mail security','security':'Security','customization':'Server'}[slug] }}</div>{% endif %}
    <a href="{{ url_for('page',section=slug) }}" {% if section==slug %}aria-current="page"{% endif %}>{{ icon(symbol) }}{{ name }}</a>
   {% endfor %}
  </nav>
@@ -46,8 +46,6 @@
  {% include 'customization.html' %}
  {% elif section == 'backups' %}
  {% include 'backups.html' %}
- {% elif section in ['admin-ip-restriction','webmail-ip-restriction'] %}
- {% include 'ip-restriction.html' %}
  {% else %}
  {% include 'security.html' %}
  {% endif %}

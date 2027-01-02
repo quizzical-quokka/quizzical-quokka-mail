@@ -20,7 +20,7 @@ Quizzical Quokka Mail provisions a small, self-hosted mail system for one admini
 | 993 | IMAP with implicit TLS |
 | 4190 | ManageSieve with STARTTLS |
 
-Allow outbound DNS, SMTP, package updates, time synchronization, certificate requests and spam rule downloads. Make sure public DNS has propagated and port 80 reaches the machine directly. Avoid putting a proxy in front of Apache. Fail2Ban uses the direct client IP. The panel and Roundcube share an origin, so keep Roundcube patched. The administration panel and webmail can be restricted independently from their respective IP restriction pages in the admin panel.
+Allow outbound DNS, SMTP, package updates, time synchronization, certificate requests and spam rule downloads. Make sure public DNS has propagated and port 80 reaches the machine directly. Avoid putting a proxy in front of Apache. Fail2Ban uses the direct client IP. The panel and Roundcube share an origin, so keep Roundcube patched. The administration panel and webmail can be restricted independently from the Security page in the admin panel.
 
 ## Install
 
@@ -94,8 +94,7 @@ This checks the login pages, TLS, authentication policy, authenticated delivery 
 | DNS Health | Compare DNS values, set expected addresses and recheck individual domains |
 | TLS certificate | Inspect the shared certificate and ask Certbot to renew if due. Its timer renews automatically and a hook reloads all three TLS services. |
 | DKIM keys | Inspect the active public key, check DNS, stage a new RSA-2048 selector and switch once its DNS matches |
-| SpamAssassin | Set the spam score threshold and toggle the subject prefix on incoming mail |
-| Fail2Ban | Set retry count, observation window and ban duration for IMAPS, submission, the panel and Roundcube |
+| Security | Configure SpamAssassin, Fail2Ban and independent IP restrictions for the administration panel and webmail |
 | Backups | Configure encrypted local or SFTP backups and run one manually. A systemd timer starts backups daily at 2:00 am in the server's time zone. |
 
 Backups contain mailbox files, user and service state, mail and web configuration, TLS and DKIM keys, and Roundcube data. The Roundcube SQLite database configured by the `db_dsnw` setting in `/etc/roundcube/config.inc.php` is copied using SQLite's online backup API. Archives are gzip-compressed and encrypted with GnuPG AES-256 before they are written or transferred. Local archives are kept in a root-only directory below `/var/backups`; SFTP supports administrator-provided private-key or password authentication and requires a pinned SHA256 host-key fingerprint. The remote directory must already exist. The encryption passphrase and SFTP credentials are deliberately excluded from the archive. Keep the passphrase separately; the fresh-server restore utility prompts for it.

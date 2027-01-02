@@ -369,22 +369,40 @@ class Panel(unittest.TestCase):
                     self.assertIn("no-store", result.headers["Cache-Control"])
                     self.assertIn(NAV[section][0], result.text)
 
-    def test_ip_restriction_pages_post_independent_actions(self):
+    def test_security_page_posts_independent_actions(self):
         self.login()
-        for section, action in (
-            ("admin-ip-restriction", "admin_ip_restriction"),
-            ("webmail-ip-restriction", "webmail_ip_restriction"),
+        page = self.client.get("/admin/security")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("SpamAssassin", page.text)
+        self.assertIn("Fail2Ban", page.text)
+        self.assertIn("Admin IP restriction", page.text)
+        self.assertIn("Webmail IP restriction", page.text)
+        for legacy in (
+            "spam",
+            "guard",
+            "admin-ip-restriction",
+            "webmail-ip-restriction",
         ):
-            with self.subTest(section=section):
-                page = self.client.get("/admin/" + section)
-                self.assertEqual(page.status_code, 200)
-                self.assertIn('name="networks"', page.text)
-                token = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+            self.assertEqual(
+                self.client.get("/admin/" + legacy).headers["Location"],
+                "/admin/security",
+            )
+        page = self.client.get("/admin/security")
+        token = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+        submissions = (
+            ("spam", {"score": "6.5"}),
+            ("guard", {"attempts": "3", "window": "20", "ban": "30"}),
+            ("admin_ip_restriction", {"networks": "203.0.113.8"}),
+            ("webmail_ip_restriction", {"networks": "2001:db8::/48"}),
+        )
+        for action, fields in submissions:
+            with self.subTest(action=action):
                 result = self.client.post(
                     "/admin/apply",
-                    data={"csrf": token, "action": action, "networks": "203.0.113.8"},
+                    data={"csrf": token, "action": action, **fields},
                 )
                 self.assertEqual(result.status_code, 303)
+                self.assertEqual(result.headers["Location"], "/admin/security")
                 self.assertEqual(self.calls[-1]["action"], action)
 
     def test_customization_page_and_image_submission(self):
