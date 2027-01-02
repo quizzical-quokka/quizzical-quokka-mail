@@ -28,6 +28,9 @@ class Backup(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][:4], ["runuser", "-u", "www-data", "--"])
         php = run.call_args.args[0][-1]
         self.assertIn("$config['db_dsnw']", php)
+        self.assertIn("str_starts_with($dsn, 'sqlite:/')", php)
+        self.assertIn("str_starts_with($dsn, 'sqlite3:/')", php)
+        self.assertIn("explode('?',", php)
         self.assertNotIn("$basepath", php)
         self.assertNotIn("$dbname", php)
 
